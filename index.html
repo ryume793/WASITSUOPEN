@@ -60,10 +60,19 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 #resultText{font-family:"Yuji Syuku","Hiragino Mincho ProN",serif;color:#ffe9b8;font-size:24px;font-weight:800;text-align:center;line-height:1.8;margin-top:10px;white-space:pre-line}
 .confetti{font-size:34px;text-align:center;letter-spacing:6px;margin-top:8px}
 @media (max-width:380px){.logo{font-size:36px}}
+#startScreen{position:absolute;inset:0;z-index:50;display:none;cursor:pointer;background:linear-gradient(180deg,#4a5d3a,#2b1d12)}
+#startScreen.on{display:block}
+#startScreen img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 38%}
+#startScreen .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,12,4,.38),rgba(20,12,4,0) 34%,rgba(20,12,4,0) 58%,rgba(20,12,4,.62))}
+#startTitle{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top) + 7%);text-align:center;color:#fff8e7;font-size:42px;font-weight:900;letter-spacing:2px;text-shadow:0 3px 0 #7a4a12,0 6px 22px rgba(0,0,0,.65);line-height:1.15}
+#startTitle .jp{display:block;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:34px;letter-spacing:14px;text-indent:14px;color:#ffd54f;margin-top:6px;text-shadow:0 2px 0 #7a4a12,0 4px 16px rgba(0,0,0,.7)}
+#tapToEnter{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 9%);text-align:center;color:#fff8e7;font-size:21px;font-weight:900;letter-spacing:3px;text-shadow:0 2px 8px rgba(0,0,0,.8);animation:tapPulse 1.6s ease-in-out infinite}
+@keyframes tapPulse{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
 </style>
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" as="image" href="start.webp">
 </head>
 <body>
 <div id="wrap">
@@ -80,8 +89,16 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="hintBar" style="display:none">ネットより上で指を離そう！離す位置＝落下地点。速く払うと速い球（赤い軌道）、下へ払うと変化するアンダースピン（青い軌道）</div>
 <div id="volleyBadge">ボレーOK！</div>
 
-<!-- ===== title ===== -->
-<div class="screen on" id="titleScreen">
+<!-- ===== start (tap to unlock audio) ===== -->
+<div id="startScreen" class="on">
+  <img src="start.webp" alt="">
+  <div class="shade"></div>
+  <div id="startTitle">WASITSUOPEN<span class="jp">和庭球</span></div>
+  <div id="tapToEnter">タップして入る</div>
+</div>
+
+<!-- ===== title / mode select ===== -->
+<div class="screen" id="titleScreen">
   <div class="logo">WASITSUOPEN<span class="jp">和 室 オ ー プ ン</span></div>
   <div class="tagline">コートは畳1枚分！椅子の間の暖簾をネットに、<br>ライジングでパパンと打ち返そう🎾</div>
   <div id="playCount"></div>
@@ -328,20 +345,52 @@ function shamisen(freq,vol,when){
   tone(freq*2,0.18,"square",0.012,when);
   noiseBurst(0.04,0.03,when,2600);
 }
+/* 選択画面BGM（従来の曲） */
 const BGM_NOTES=[440,0,523,587,0,659,587,523,440,0,392,440,523,0,440,0,587,0,659,784,659,587,523,587,440,0,392,330,392,440,0,0];
 const BGM_BASS=[110,0,0,0,131,0,0,0,98,0,0,0,110,0,0,0,110,0,0,0,131,0,0,0,98,0,110,0,110,0,0,0];
-function startBGM(){
+/* 試合中BGM: 激しい三味線（都節音階 D Eb G A Bb）64ステップ・高速フレーズ＋太鼓 */
+const MATCH_NOTES=[
+ 587,0,622,587,880,0,784,622,587,0,466,587,622,0,587,0,
+ 880,0,1047,880,784,622,587,466,440,0,466,587,622,587,466,440,
+ 587,587,622,587,880,880,784,622,1175,0,1047,880,784,622,587,622,
+ 880,784,622,587,466,587,440,466,587,0,622,0,587,0,0,0];
+const MATCH_BASS=[
+ 147,0,0,147,0,0,147,0,117,0,0,117,0,0,117,0,
+ 110,0,0,110,0,0,110,0,147,0,147,0,147,0,0,0,
+ 147,0,0,147,0,0,147,0,98,0,0,98,0,0,98,0,
+ 110,0,117,0,147,0,147,0,147,0,0,147,147,0,0,0];
+let bgmMode=null;   /* "title" | "match" | null */
+function taiko(vol){ tone(96,0.22,"sine",vol,0,48); noiseBurst(0.05,vol*0.5,0,500); }
+function startBGM(mode){
   stopBGM();
-  bgmTimer=setInterval(()=>{
-    if(!G||G.phase!=="play"){stopBGM();return;}
-    const n=BGM_NOTES[bgmStep%32],b=BGM_BASS[bgmStep%32];
-    if(n)shamisen(n,0.05);
-    if(b)tone(b,0.6,"sine",0.05);
-    bgmStep++;
-  },300);
+  bgmMode=mode||"match";bgmStep=0;
+  if(bgmMode==="title"){
+    bgmTimer=setInterval(()=>{
+      if(!$("titleScreen").classList.contains("on")){stopBGM();return;}
+      const n=BGM_NOTES[bgmStep%32],b=BGM_BASS[bgmStep%32];
+      if(n)shamisen(n,0.05);
+      if(b)tone(b,0.6,"sine",0.05);
+      bgmStep++;
+    },300);
+  }else{
+    bgmTimer=setInterval(()=>{
+      if(!G||G.phase!=="play"){stopBGM();return;}
+      const st=bgmStep%64,n=MATCH_NOTES[st],b=MATCH_BASS[st];
+      if(n)shamisen(n,st%4===0?0.075:0.058);
+      if(b)shamisen(b,0.055);
+      if(st%8===0)taiko(0.16); else if(st%8===4)taiko(0.10);
+      if(st%2===1)noiseBurst(0.03,0.016,0,5200);   /* 小さな拍子木風 */
+      bgmStep++;
+    },148);
+  }
 }
-function stopBGM(){ if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;} }
-document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBGM();else if(G&&G.phase==="play"&&soundOn)startBGM();});
+function stopBGM(){ if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;} bgmMode=null; }
+function resumeBGM(){
+  if(!soundOn)return;
+  if(G&&G.phase==="play")startBGM("match");
+  else if($("titleScreen").classList.contains("on"))startBGM("title");
+}
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBGM();else resumeBGM();});
 window.addEventListener("pagehide",stopBGM);
 const seClick=()=>tone(880,0.07,"square",0.03);
 const seHit=(speed,under)=>{
@@ -393,7 +442,7 @@ $("soundBtn").textContent=soundOn?"🔊":"🔇";
 $("soundBtn").onclick=()=>{
   soundOn=!soundOn;store.set("wasitsuSound",soundOn?"on":"off");
   $("soundBtn").textContent=soundOn?"🔊":"🔇";
-  if(soundOn){safeAudio();seClick();if(G&&G.phase==="play")startBGM();}else stopBGM();
+  if(soundOn){safeAudio();seClick();resumeBGM();}else stopBGM();
 };
 $("copyCodeBtn").onclick=async()=>{
   try{await navigator.clipboard.writeText("QAKRNR");$("copyCodeBtn").textContent="コピー済み";
@@ -413,7 +462,7 @@ function startGame(mode,level){
   $("titleScreen").classList.remove("on");
   $("resultScreen").classList.remove("on");
   $("hud").style.display="flex";$("hintBar").style.display="none";
-  updateHUD();safeAudio();startBGM();
+  updateHUD();safeAudio();startBGM("match");
   beginPoint();
 }
 const KANJI=["零","一","二","三","四","五","六","七","八","九"];
@@ -1371,12 +1420,19 @@ $("againBtn").onclick=()=>{seClick();startGame(G.mode,G.level);};
 $("toTitleBtn").onclick=()=>{
   seClick();stopBGM();if(G)G.phase="title";
   $("resultScreen").classList.remove("on");$("titleScreen").classList.add("on");
+  if(soundOn)startBGM("title");
   refreshBest();
 };
 function refreshBest(){
   const best=+(store.get("wasitsuBest")||0);
   $("bestLabel").textContent=best>0?"（ベスト "+best+" 回）":"";
 }
+$("startScreen").addEventListener("pointerdown",()=>{
+  safeAudio();   /* 音声アンロック */
+  $("startScreen").classList.remove("on");
+  $("titleScreen").classList.add("on");
+  if(soundOn){shamisen(587,0.08);shamisen(880,0.07,0.12);startBGM("title");}
+},{once:true});
 refreshBest();
 resize();
 requestAnimationFrame(loop);

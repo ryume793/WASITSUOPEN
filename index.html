@@ -4,27 +4,27 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>WASITSUOPEN（和室オープン）</title>
-<meta name="description" content="和室でカーテンをネットにしてテニスラリー！畳1枚のコートでライジング、横回転、アンダースピンのフリックで打ち返そう。">
+<meta name="description" content="和室で暖簾をネットにしてテニスラリー！畳1枚のコートでライジング、横回転、アンダースピンのフリックで打ち返そう。">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;height:100%;overflow:hidden;overscroll-behavior:none;background:#2b1d12;font-family:"Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #wrap{position:fixed;inset:0;max-width:520px;margin:0 auto;background:#3a2817}
 canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 .hud{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 0;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
-.scorePill{background:rgba(38,30,18,.74);color:#fff;border-radius:999px;padding:8px 20px;font-weight:900;font-size:21px;letter-spacing:1px;box-shadow:0 3px 10px rgba(0,0,0,.35);white-space:nowrap}
-.scorePill .pts{margin-left:10px;font-size:23px}
+.scorePill{background:linear-gradient(180deg,#6b4423,#4a2c14);color:#fff8e7;border:2px solid #d9b36c;border-radius:8px;padding:7px 16px;font-weight:900;font-size:18px;letter-spacing:2px;box-shadow:0 3px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,240,200,.35);white-space:nowrap;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.scorePill .pts{margin-left:10px;font-size:26px;color:#ffd54f}
 #hudCenter{display:flex;flex-direction:column;align-items:center;gap:5px}
-#rallyBox{background:rgba(38,30,18,.6);color:#fff;border-radius:999px;padding:4px 14px;font-weight:800;font-size:13px}
-#scoreSub{background:rgba(38,30,18,.45);color:#ffe9b8;border-radius:999px;padding:2px 12px;font-size:11px;font-weight:700}
+#rallyBox{display:none}
+#scoreSub{display:none}
 #soundBtn{position:absolute;top:calc(env(safe-area-inset-top) + 62px);right:12px;z-index:30;width:42px;height:42px;border-radius:50%;border:2px solid #d9b36c;background:rgba(43,29,18,.8);color:#fff;font-size:19px;cursor:pointer}
-#msg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:6;background:rgba(255,248,231,.95);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:10px 22px;font-size:24px;font-weight:900;text-align:center;opacity:0;transition:all .18s;pointer-events:none;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#msg{display:none;position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:6;background:rgba(255,248,231,.95);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:10px 22px;font-size:24px;font-weight:900;text-align:center;opacity:0;transition:all .18s;pointer-events:none;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 #msg.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #msg small{display:block;font-size:13px;font-weight:700;color:#8a5a28}
-#timing{position:absolute;left:50%;bottom:29%;white-space:nowrap;transform:translateX(-50%);z-index:6;font-size:30px;font-weight:900;color:#ffd54f;text-shadow:0 2px 0 #7a4a12,0 0 14px rgba(255,180,0,.7);opacity:0;pointer-events:none;letter-spacing:1px}
+#timing{display:none;position:absolute;left:50%;bottom:29%;white-space:nowrap;transform:translateX(-50%);z-index:6;font-size:30px;font-weight:900;color:#ffd54f;text-shadow:0 2px 0 #7a4a12,0 0 14px rgba(255,180,0,.7);opacity:0;pointer-events:none;letter-spacing:1px}
 #timing.on{opacity:1;transition:opacity .1s}
-#volleyBadge{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%) scale(.85);z-index:7;background:#e53935;color:#fff;font-weight:900;font-size:17px;padding:6px 18px;border-radius:999px;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:all .15s}
+#volleyBadge{display:none;position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%) scale(.85);z-index:7;background:#e53935;color:#fff;font-weight:900;font-size:17px;padding:6px 18px;border-radius:999px;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:all .15s}
 #volleyBadge.on{opacity:1;transform:translateX(-50%) scale(1)}
-#hintBar{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;color:#fff8e7;font-size:12.5px;font-weight:700;text-shadow:0 1px 4px #000;z-index:5;pointer-events:none}
+#hintBar{display:none;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;color:#fff8e7;font-size:12.5px;font-weight:700;text-shadow:0 1px 4px #000;z-index:5;pointer-events:none}
 .screen{position:absolute;inset:0;z-index:20;display:none;touch-action:pan-y;flex-direction:column;align-items:center;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);background:linear-gradient(180deg,rgba(58,40,23,.55),rgba(43,29,18,.88))}
 .screen.on{display:flex}
 .logo{font-size:44px;font-weight:900;color:#fff8e7;letter-spacing:1px;text-shadow:0 3px 0 #7a4a12,0 6px 18px rgba(0,0,0,.5);text-align:center;line-height:1.1}
@@ -64,9 +64,9 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <canvas id="game"></canvas>
 <button id="soundBtn" title="音 ON/OFF">🔊</button>
 <div class="hud" id="hud" style="display:none">
-  <div class="scorePill"><span id="scoreLeftLabel">👤 あなた</span><span class="pts" id="scoreLeftPts">0</span></div>
+  <div class="scorePill"><span id="scoreLeftLabel">あなた</span><span class="pts" id="scoreLeftPts">零</span></div>
   <div id="hudCenter"><div id="rallyBox">ラリー 0</div><div id="scoreSub">7点先取</div></div>
-  <div class="scorePill"><span id="scoreRightLabel">CPU</span><span class="pts" id="scoreRightPts">0</span></div>
+  <div class="scorePill"><span id="scoreRightLabel">あいて</span><span class="pts" id="scoreRightPts">零</span></div>
 </div>
 <div id="ver" style="position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 30px);color:rgba(255,248,231,.55);font-size:10px;z-index:5;pointer-events:none">v7</div>
 <div id="msg"></div>
@@ -77,7 +77,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <!-- ===== title ===== -->
 <div class="screen on" id="titleScreen">
   <div class="logo">WASITSUOPEN<span class="jp">和 室 オ ー プ ン</span></div>
-  <div class="tagline">コートは畳1枚分！椅子の間のカーテンをネットに、<br>ライジングでパパンと打ち返そう🎾</div>
+  <div class="tagline">コートは畳1枚分！椅子の間の暖簾をネットに、<br>ライジングでパパンと打ち返そう🎾</div>
   <div id="playCount"></div>
   <div class="card">
     <h3>🎾 CPU対戦（7点先取タイブレーク）</h3>
@@ -112,19 +112,19 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <!-- ===== rules ===== -->
 <div class="modal" id="rulesModal"><div class="box">
   <h3>🎾 遊び方</h3>
-  コートは<b>畳1枚分</b>の広さ。畳の端がラインです（8畳の和室の真ん中の畳がコート）。椅子2脚の間に張ったカーテンがネットで、あなたは手前、相手は奥。自分の視点が高いので、相手は<b>テニスラケットだけ</b>が見えます。
+  コートは<b>畳1枚分</b>の広さ。畳の端がラインです（8畳の和室の真ん中の畳がコート）。椅子2脚の間に吊るした暖簾がネットで、あなたは手前、相手は奥。自分の視点が高いので、相手は<b>テニスラケットだけ</b>が見えます。
   <h3>操作</h3>
   落下地点は手前寄り。<b>バウンド直後のライジング</b>をフリックでパパンと打ち返します。<b>画面の下端ではなく、少し上で</b>フリックしてください（下端だとホームジェスチャーでアプリが閉じます）。<br>
-  ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>カーテンネットの上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥の端を越える位置だとアウト、横の端を越えてもアウト。フリック中は畳に落下予測マーカーが出ます<br>
+  ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>暖簾の上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥の端を越える位置だとアウト、横の端を越えてもアウト。フリック中は畳に落下予測マーカーが出ます<br>
   ・フリックの<b>角度と離す位置の左右</b>でコースを打ち分けます（斜めに払うほど横のコース）<br>
   ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近・ボレー）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
   ・直線ではなく<b>「ノの字」やその逆の弧</b>を描いて払うと<b>横回転</b>がかかり、球が横に曲がってバウンド後に跳ねます<br>
   ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（スライス）。球は山なりにふんわりネットを越え、バウンド後は低く滑って横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
   ・ライジングの瞬間に打てると PERFECT！
   <h3>ボレーのルール</h3>
-  ボレー（バウンド前に打つ）ができるのは、<b>相手が畳の横の線より外で打った時だけ</b>。その時は「ボレーOK！」と表示されます。相手を横に振ってラインの外へ追い出すとチャンスです。ライン内からの球をボレーするとミスになります。
+  ボレー（バウンド前に打つ）ができるのは、<b>相手が畳の横の線より外で打った時だけ</b>。その時は相手のラケットの下に赤い輪が出ます。相手を横に振ってラインの外へ追い出すとチャンスです。ライン内からの球をボレーするとミスになります。
   <h3>和室ならではのミス</h3>
-  ・離す位置が低すぎる／低い打点で速く打ちすぎる → カーテンネットに引っかかる<br>
+  ・離す位置が低すぎる／低い打点で速く打ちすぎる → 暖簾に引っかかる<br>
   ・離す位置が高すぎる／低い打点で力みすぎる → アウト（相手の後ろへ飛んでいく）<br>
   ・横の端を越える → アウト<br>
   ショットの種類は打球音と軌道の色で分かります（速い球＝赤、横回転＝紫、アンダースピン＝青）。相手も同じミスをします。
@@ -338,7 +338,13 @@ function stopBGM(){ if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;} }
 document.addEventListener("visibilitychange",()=>{if(document.hidden)stopBGM();else if(G&&G.phase==="play"&&soundOn)startBGM();});
 window.addEventListener("pagehide",stopBGM);
 const seClick=()=>tone(880,0.07,"square",0.03);
-const seHit=()=>{tone(210,0.1,"triangle",0.14,0,120);noiseBurst(0.05,0.06,0,1800);};       // ラケットのポン
+const seHit=(speed,under)=>{
+  const sp=clamp(speed||0.35,0,1);
+  if(under){tone(340,0.14,"sine",0.10,0,190);noiseBurst(0.10,0.05,0,1200);return;}  // 柔らかいスライス
+  tone(190+sp*150,0.11,"triangle",0.13+sp*0.08,0,105+sp*60);                        // ガットのポン（速いほど高く強く）
+  tone(620+sp*520,0.05,"sine",0.045+sp*0.04);                                       // フレームの響き
+  noiseBurst(0.035,0.05+sp*0.05,0,2400+sp*1600);                                    // 打ち抜く風切り
+};
 const seBounce=()=>tone(150,0.09,"sine",0.09,0,90);                                          // 畳バウンド
 const seNet=()=>{noiseBurst(0.3,0.08,0,700);tone(300,0.25,"sine",0.04,0,180);};               // カーテン
 const seSpin=()=>{noiseBurst(0.28,0.07,0,2400);tone(600,0.25,"sine",0.04,0,1100);};            // 横回転の風切り
@@ -369,9 +375,7 @@ function seCheer(intensity){
 }
 /* ショットは文ではなく打球音で伝える */
 function seShot(shot,sideSpin){
-  if(shot&&shot.underSpin)seUnder();
-  else if(Math.abs(sideSpin||0)>=0.35)seSpin();
-  else if(shot&&(shot.speed||0)>=0.68){tone(320,0.09,"triangle",0.17,0,150);noiseBurst(0.07,0.10,0,3200);}
+  if(Math.abs(sideSpin||0)>=0.35)seSpin();   /* 横回転の風切りだけ重ねる */
 }
 const sePoint=win=>{ if(win){[659,784,988].forEach((f,i)=>tone(f,0.3,"triangle",0.08,i*0.1));} else {[392,349,311].forEach((f,i)=>tone(f,0.35,"sine",0.07,i*0.13));} };
 function fanfare(win){
@@ -398,35 +402,38 @@ function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
      server:"player",ball:newBall(),cpuX:0,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
      racketX:0.5,racketY:0.82,racketSwing:0,particles:[],cheerAt:0,
-     pointTimer:0,serveWait:0,time:0,shake:0};
+     pointTimer:0,serveWait:0,time:0,shake:0,norenSwing:0,norenHitX:0};
   pointer.down=false;pointer.spent=false;pointer.path=[];lastFlickAt=-1000;
   $("titleScreen").classList.remove("on");
   $("resultScreen").classList.remove("on");
-  $("hud").style.display="flex";$("hintBar").style.display="block";
+  $("hud").style.display="flex";$("hintBar").style.display="none";
   updateHUD();safeAudio();startBGM();
   beginPoint();
 }
+const KANJI=["零","一","二","三","四","五","六","七","八","九"];
+function kanjiNum(n){n=Math.max(0,Math.round(n));if(n<10)return KANJI[n];
+  if(n<20)return "十"+(n%10?KANJI[n%10]:"");return Math.floor(n/10)+"十"+(n%10?KANJI[n%10]:"");}
 function updateHUD(){
   if(!G)return;
   if(G.mode==="match"){
-    $("scoreLeftLabel").textContent="👤 あなた";$("scoreLeftPts").textContent=G.score.player;
-    $("scoreRightLabel").textContent="CPU";$("scoreRightPts").textContent=G.score.cpu;
+    $("scoreLeftLabel").textContent="あなた";$("scoreLeftPts").textContent=kanjiNum(G.score.player);
+    $("scoreRightLabel").textContent="あいて";$("scoreRightPts").textContent=kanjiNum(G.score.cpu);
     $("scoreSub").textContent="7点先取"+(G.server==="player"?"・あなたのサーブ":"・CPUのサーブ");
   }else{
     const best=+(store.get("wasitsuBest")||0);
-    $("scoreLeftLabel").textContent="🔥 ラリー";$("scoreLeftPts").textContent=G.rally;
-    $("scoreRightLabel").textContent="ベスト";$("scoreRightPts").textContent=Math.max(best,G.rally);
+    $("scoreLeftLabel").textContent="らりー";$("scoreLeftPts").textContent=kanjiNum(G.rally);
+    $("scoreRightLabel").textContent="最高";$("scoreRightPts").textContent=kanjiNum(Math.max(best,G.rally));
     $("scoreSub").textContent="何回続けられる？";
   }
   $("rallyBox").textContent="ラリー "+G.rally;
 }
 let msgTimer=null;
-function showMsg(html,ms){
+function showMsg(html,ms){return; /* プレイ中の文字は出さない（音と回転を味わう） */
   const m=$("msg");m.innerHTML=html;m.classList.add("on");
   clearTimeout(msgTimer);msgTimer=setTimeout(()=>m.classList.remove("on"),ms||1300);
 }
 let timingTimer=null;
-function showTiming(label){
+function showTiming(label){return;
   const t=$("timing");t.textContent=label;t.classList.add("on");
   t.style.color=label==="PERFECT!"?"#ffd54f":(label==="GOOD"?"#a5d6a7":"#ef9a9a");
   clearTimeout(timingTimer);timingTimer=setTimeout(()=>t.classList.remove("on"),750);
@@ -470,7 +477,7 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   if(b.volleyOk&&!shot.fault)showTiming("ボレーOK！");
   const dir=hitter==="player"?1:-1;
   let toX=shot.tx,toZ=shot.tz;
-  if(shot.fault==="net"){toZ=0.5;toX=shot.tx*0.8;}
+  if(shot.fault==="net"){toZ=hitter==="player"?0.455:0.545;toX=shot.tx*0.8;}  /* 暖簾に当たって自分の側で落ちる */
   if(shot.fault==="out"){
     if(Math.abs(shot.tx)>SIDE_LINE){toX=shot.tx*1.25;toZ=clamp(shot.tz,0.55,0.98);}  // 横へ抜ける
     else toZ=hitter==="player"?1.28:-0.28;                                          // 奥へ飛んでいく
@@ -487,7 +494,7 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
     :clamp(0.63+(shot.peak-0.6)*0.38,0.63,0.86);
   b.x=fromX;b.z=fromZ;b.y=fromY;
   if(hitter==="cpu")G.cpuSwing=1;else G.racketSwing=1;
-  seHit();
+  seHit(b.speed,b.underSpin);
 }
 function cpuServe(){
   const lv=LEVELS[G.level];
@@ -536,7 +543,7 @@ const FAULT_MSG={
   out:["アウト！","畳の端を越えた…"]
 };
 function endPoint(winner,reason){
-  const b=G.ball;b.mode="dead";setVolleyBadge(false);
+  const b=G.ball;if(b.mode!=="drop")b.mode="dead";setVolleyBadge(false);  /* ネット球は落ち切るまで動かす */
   /* ポイント後の歓声: ラリーが長いほど盛り上がる */
   const cheerK=Math.min(1,0.25+G.rally*0.055);
   seCheer(winner==="player"||G.mode==="rally"?cheerK:cheerK*0.45);
@@ -557,7 +564,7 @@ function endPoint(winner,reason){
     G.phase="over";fanfare(r.winner==="player");seCheer(1);
     $("resultTitle").textContent=r.winner==="player"?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=r.winner==="player"?"🎉🎾🏆🎾🎉":"🍵";
-    $("resultText").textContent=G.score.player+" - "+G.score.cpu+"\n"+(r.winner==="player"?"和室の王者はあなたです！":"また挑戦しよう");
+    $("resultText").textContent=kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"+(r.winner==="player"?"和室の王者はあなたです！":"また挑戦しよう");
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";$("hintBar").style.display="none";},1100);
     return;
   }
@@ -579,11 +586,19 @@ function update(dt){
   if(!G)return;
   G.time+=dt;
   if(G.shake>0)G.shake-=dt;
+  if(G.norenSwing>0)G.norenSwing=Math.max(0,G.norenSwing-dt*1.4);
   if(G.cpuSwing>0)G.cpuSwing=Math.max(0,G.cpuSwing-dt*3.2);
   if(G.racketSwing>0)G.racketSwing=Math.max(0,G.racketSwing-dt*3.5);
   G.particles=G.particles.filter(p=>{p.life-=dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=2.2*dt;if(p.y<0)p.y=0;return p.life>0;});
   if(G.phase!=="play")return;
-  if(G.pointTimer>0){G.pointTimer-=dt;if(G.pointTimer<=0)beginPoint();return;}
+  if(G.pointTimer>0){
+    G.pointTimer-=dt;
+    const db=G.ball;   /* ポイント間もネット球の落下だけは続ける */
+    if(db.mode==="drop"){db.rotX+=dt*5;db.x+=db.vx*dt;db.z+=db.vz*dt;db.y+=db.vy*dt;db.vy-=5.4*dt;
+      if(db.y<=0){db.y=0;db.vy=Math.abs(db.vy)>0.7?Math.abs(db.vy)*0.42:0;db.vz*=0.8;db.vx*=0.8;}}
+    if(G.pointTimer<=0)beginPoint();
+    return;
+  }
   const b=G.ball;
   /* CPU移動: 自分向きのボールへ寄る */
   const lv=LEVELS[G.level];
@@ -613,7 +628,7 @@ function update(dt){
     else{const v=(t-b.netT)/Math.max(0.02,1-b.netT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
     b.trail.push({x:b.x,z:b.z,y:b.y});if(b.trail.length>16)b.trail.shift();
     if(b.t>=1){
-      if(b.fault){b.mode="drop";b.vy=0.4;b.vx=rand(-0.25,0.25);b.vz=b.hitter==="player"?-0.3:0.3;faultPoint(b.hitter,b.fault);return;}
+      if(b.fault){b.mode="drop";b.vy=0.4;b.vx=rand(-0.25,0.25);b.vz=b.hitter==="player"?-0.34:0.34;if(b.fault==="net"&&G){G.norenSwing=1;G.norenHitX=b.x;}faultPoint(b.hitter,b.fault);return;}
       /* バウンドして受け手へ */
       b.mode="bounce";b.y=0;b.bouncedAt=G.time;seBounce();
       spawnParticles(b.x,b.z,0.03,"#d9c9a3",6);
@@ -821,11 +836,7 @@ function drawTargetPreview(t){
   ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=2;ctx.setLineDash([5,6]);
   ctx.beginPath();ctx.moveTo(pointer.x*W,pointer.y*H);ctx.lineTo(lp.x,lp.floorY);ctx.stroke();
   ctx.setLineDash([]);
-  ctx.fillStyle=danger?"#e53935":"#ffd54f";
-  ctx.font="900 "+Math.round(13*lp.s+5)+"px sans-serif";ctx.textAlign="center";
-  ctx.fillText(shot.fault==="net"?"ネット！":shot.fault==="out"?"アウト！":
-               shot.risk>0.45?"打点が低い！":"ここへ飛ぶ",
-               lp.x,lp.floorY-16*lp.s-6);
+  /* 文字は出さず、マーカーの色（赤=危険）だけで伝える */
 }
 /* ================= 描画 ================= */
 function proj(x,z,y){
@@ -1065,41 +1076,79 @@ function drawChair(side){
                Math.abs(frontX-backX)-16*s,5.5*s);
 }
 function drawCurtain(t){
+  /* 和風暖簾: 縦の切れ目3つで4枚に分かれた藍染めの布。竿に吊るす */
   const left=proj(-1.20,0.5,0),right=proj(1.20,0.5,0);
   const topY=proj(0,0.5,NET_Y+0.10).y;
   const botBase=proj(0,0.5,0.05).y;
-  /* 畳に落ちるカーテンの影 */
+  const swing=G?G.norenSwing||0:0, hitX=G?G.norenHitX||0:0;
+  /* 畳に落ちる暖簾の影 */
   ctx.fillStyle="rgba(50,60,30,.20)";
   ctx.beginPath();ctx.ellipse(W/2,botBase+10*safeS(),(right.x-left.x)*0.48,12*safeS(),0,0,Math.PI*2);ctx.fill();
-  /* 椅子に結ぶ紐 */
-  ctx.strokeStyle="#6b4423";ctx.lineWidth=3;
-  ctx.beginPath();ctx.moveTo(left.x,topY-4);ctx.quadraticCurveTo(W/2,topY+7,right.x,topY-4);ctx.stroke();
-  /* 白い布: 縦ドレープの陰影＋波打つ裾 */
-  const folds=26;
-  for(let i=0;i<folds;i++){
-    const u0=i/folds,u1=(i+1)/folds;
-    const x0=lerp(left.x,right.x,u0),x1=lerp(left.x,right.x,u1);
-    const sag=Math.sin(Math.PI*(u0+u1)/2)*7;                 // 中央が少し垂れる
-    const sway=Math.sin(t*2.0+i*0.75)*3.2;
-    const hemY=u=>botBase+Math.sin(u*Math.PI*9+t*2.4)*5+Math.sin(Math.PI*u)*6;
-    const light=0.5+0.5*Math.sin(i*2.4+t*0.7);               // ドレープの明暗
-    const rC=Math.round(226+light*28),gC=Math.round(220+light*30),bC=Math.round(205+light*34);
-    ctx.fillStyle="rgb("+rC+","+gC+","+bC+")";
+  /* 竹の竿 */
+  ctx.strokeStyle="#8a6a3b";ctx.lineWidth=5;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(left.x-8,topY-7);ctx.lineTo(right.x+8,topY-7);ctx.stroke();
+  ctx.strokeStyle="rgba(60,40,18,.55)";ctx.lineWidth=1.6;
+  for(let i=1;i<7;i++){const gx=lerp(left.x,right.x,i/7);
+    ctx.beginPath();ctx.moveTo(gx,topY-10);ctx.lineTo(gx,topY-4);ctx.stroke();}
+  const panels=4,gap=7;                       // 切れ目3つ
+  const pw=(right.x-left.x-gap*(panels-1))/panels;
+  for(let i=0;i<panels;i++){
+    const x0=left.x+i*(pw+gap),x1=x0+pw,cx=(x0+x1)/2;
+    const courtX=lerp(-1.2,1.2,(cx-left.x)/(right.x-left.x));
+    const hitK=Math.exp(-Math.pow((courtX-hitX)*1.6,2));       // 当たった場所ほど大きく揺れる
+    const sway=Math.sin(t*1.7+i*1.9)*2.2
+      +Math.sin((1-swing)*14+i)*16*swing*hitK;                 // 球が当たるとはためく
+    const hemLift=Math.abs(Math.sin((1-swing)*11+i*0.7))*13*swing*hitK;
+    const sag=Math.sin(Math.PI*(i+0.5)/panels)*4;
+    const hemY=botBase+Math.sin(t*2.1+i*2.3)*2.4-hemLift;
+    /* 藍染めの布（縦グラデーション＋ドレープの明暗） */
+    const grad=ctx.createLinearGradient(x0,topY,x1,topY);
+    grad.addColorStop(0,"#1d3a5f");grad.addColorStop(0.35,"#2c5484");
+    grad.addColorStop(0.62,"#22476e");grad.addColorStop(1,"#18304f");
+    ctx.fillStyle=grad;
     ctx.beginPath();
-    ctx.moveTo(x0,topY+sag*0.4);ctx.lineTo(x1,topY+sag*0.4);
-    ctx.quadraticCurveTo(x1+sway,(topY+botBase)/2,x1+sway*1.5,hemY(u1));
-    ctx.quadraticCurveTo((x0+x1)/2+sway,hemY((u0+u1)/2)+4,x0+sway*1.5,hemY(u0));
-    ctx.quadraticCurveTo(x0+sway,(topY+botBase)/2,x0,topY+sag*0.4);
+    ctx.moveTo(x0,topY+sag*0.3);
+    ctx.lineTo(x1,topY+sag*0.3);
+    ctx.quadraticCurveTo(x1+sway*0.7,(topY+hemY)/2,x1+sway,hemY);
+    ctx.quadraticCurveTo(cx+sway,hemY+5,x0+sway,hemY);
+    ctx.quadraticCurveTo(x0+sway*0.7,(topY+hemY)/2,x0,topY+sag*0.3);
     ctx.fill();
+    /* 麻の葉風の白い模様（控えめに） */
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0,topY+sag*0.3);ctx.lineTo(x1,topY+sag*0.3);
+    ctx.quadraticCurveTo(x1+sway*0.7,(topY+hemY)/2,x1+sway,hemY);
+    ctx.quadraticCurveTo(cx+sway,hemY+5,x0+sway,hemY);
+    ctx.quadraticCurveTo(x0+sway*0.7,(topY+hemY)/2,x0,topY+sag*0.3);
+    ctx.clip();
+    ctx.strokeStyle="rgba(240,246,255,.20)";ctx.lineWidth=1.3;
+    const step=pw/2.6;
+    for(let gy=topY+step*0.4;gy<hemY;gy+=step){
+      for(let gx=x0-step;gx<x1+step;gx+=step){
+        const ox=gx+sway*((gy-topY)/Math.max(1,hemY-topY));
+        for(let a=0;a<3;a++){
+          const ang=a*Math.PI/3;
+          ctx.beginPath();
+          ctx.moveTo(ox-Math.cos(ang)*step*0.42,gy-Math.sin(ang)*step*0.42);
+          ctx.lineTo(ox+Math.cos(ang)*step*0.42,gy+Math.sin(ang)*step*0.42);
+          ctx.stroke();
+        }
+      }
+    }
+    /* 布の端の縫い目 */
+    ctx.strokeStyle="rgba(240,246,255,.35)";ctx.lineWidth=1.6;
+    ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(x0+4,topY+6);ctx.quadraticCurveTo(x0+4+sway*0.7,(topY+hemY)/2,x0+4+sway,hemY-3);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x1-4,topY+6);ctx.quadraticCurveTo(x1-4+sway*0.7,(topY+hemY)/2,x1-4+sway,hemY-3);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    /* 竿を通す乳（ち）の輪 */
+    ctx.strokeStyle="#d8c9a3";ctx.lineWidth=3;
+    [0.22,0.78].forEach(u=>{
+      const gx=x0+pw*u;
+      ctx.beginPath();ctx.arc(gx,topY-4,5.5,0,Math.PI*2);ctx.stroke();
+    });
   }
-  /* 上部の縫い目（カーテンのヘッダー） */
-  ctx.strokeStyle="rgba(160,150,130,.8)";ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(left.x,topY+9);ctx.quadraticCurveTo(W/2,topY+15,right.x,topY+9);ctx.stroke();
-  /* 両端の結び目 */
-  [left,right].forEach(q=>{
-    ctx.fillStyle="#e8e0cc";ctx.beginPath();ctx.arc(q.x,topY+2,7,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle="rgba(140,128,104,.9)";ctx.lineWidth=2;ctx.stroke();
-  });
 }
 function safeS(){return W/420+0.35;}
 /* 相手はテニスラケットだけ（足は描かない）。構えはラケットを下に下げる */
@@ -1112,8 +1161,6 @@ function drawOpponent(t){
   if(outside){
     ctx.strokeStyle="rgba(229,57,53,"+(0.6+Math.sin(t*7)*0.35)+")";ctx.lineWidth=3.5;
     ctx.beginPath();ctx.ellipse(cx,groundY+5,52*s,12*s,0,0,Math.PI*2);ctx.stroke();
-    ctx.fillStyle="#e53935";ctx.font="900 "+Math.round(15*s)+"px sans-serif";ctx.textAlign="center";
-    ctx.fillText("ライン外！",cx,groundY+32*s);
   }
   /* ラケット: 低い構え（下に下げる）→返球でスイング。左右移動で少し揺れる */
   const swing=G.cpuSwing;
@@ -1174,9 +1221,6 @@ function drawRacket(x,y,size,angle){
     ctx.beginPath();ctx.moveTo(i*rx*0.17,headY-ry);ctx.lineTo(i*rx*0.17,headY+ry);ctx.stroke();
     ctx.beginPath();ctx.moveTo(-rx,headY+i*ry*0.17);ctx.lineTo(rx,headY+i*ry*0.17);ctx.stroke();
   }
-  /* ガットのステンシルマーク */
-  ctx.strokeStyle="rgba(21,101,192,.8)";ctx.lineWidth=size*0.035;
-  ctx.beginPath();ctx.arc(0,headY,size*0.13,0,Math.PI*2);ctx.stroke();
   ctx.beginPath();ctx.moveTo(-size*0.13,headY);ctx.lineTo(size*0.13,headY);ctx.stroke();
   ctx.restore();
   /* フレーム本体＋内側アクセント＋光沢 */
@@ -1191,15 +1235,52 @@ function drawRacket(x,y,size,angle){
   ctx.strokeStyle="rgba(16,32,39,.85)";ctx.lineWidth=size*0.05;ctx.stroke();
   ctx.restore();
 }
+/* テニスボールのシーム: 球面上の縫い目曲線を回転させて描く。
+   赤黄の境目がそのままシームになり、回転で自然に回る */
+let ballCanvas=null,ballCtx=null;
+function renderBallSprite(rotX,rotY){
+  const S=96;
+  if(!ballCanvas){ballCanvas=document.createElement("canvas");ballCanvas.width=ballCanvas.height=S;ballCtx=ballCanvas.getContext("2d");}
+  const img=ballCtx.createImageData(S,S),d=img.data;
+  const cxr=Math.cos(rotX),sxr=Math.sin(rotX),cyr=Math.cos(rotY),syr=Math.sin(rotY);
+  /* 光源方向（左上） */
+  const lx=-0.45,ly=0.55,lz=0.71;
+  for(let py=0;py<S;py++)for(let px=0;px<S;px++){
+    const nx=(px+0.5)/S*2-1,ny=1-(py+0.5)/S*2;
+    const r2=nx*nx+ny*ny;
+    const idx=(py*S+px)*4;
+    if(r2>1){d[idx+3]=0;continue;}
+    const nz=Math.sqrt(1-r2);
+    /* 画面の法線をボール座標へ逆回転（rotY→rotXの順に回した逆） */
+    let x=nx*cyr-nz*syr, z=nx*syr+nz*cyr, y=ny;
+    const y2=y*cxr+z*sxr, z2=-y*sxr+z*cxr; y=y2; z=z2;
+    /* シーム曲線: 経度に対して緯度が波打つ境界。上が赤、下が黄 */
+    const lon=Math.atan2(z,x);
+    const seamY=0.52*Math.sin(2*lon);
+    const dist=y-seamY;
+    let R,Gc,B;
+    if(Math.abs(dist)<0.085){R=252;Gc=250;B=244;}              // 白い縫い目
+    else if(dist>0){R=216;Gc=48;B=42;}                          // 赤
+    else{R=249;Gc=196;B=32;}                                    // 黄
+    /* 球面の陰影 */
+    const diff=Math.max(0,nx*lx+ny*ly+nz*lz);
+    const shade=0.55+0.55*diff;
+    const edge=Math.min(1,(1-Math.sqrt(r2))*S*0.5);             // 輪郭のアンチエイリアス
+    d[idx]=Math.min(255,R*shade);d[idx+1]=Math.min(255,Gc*shade);d[idx+2]=Math.min(255,B*shade);
+    d[idx+3]=255*edge;
+  }
+  ballCtx.putImageData(img,0,0);
+  return ballCanvas;
+}
 function drawBall(){
   const b=G.ball;if(b.mode==="idle")return;
-  /* 回転の軌跡（横回転=紫、アンダースピン=青緑） */
+  /* 回転の軌跡（横回転=紫、アンダースピン=青） */
   if(b.trail&&b.trail.length>2){
     ctx.strokeStyle=b.trailColor||"rgba(255,255,255,.38)";ctx.lineCap="round";
     for(let i=1;i<b.trail.length;i++){
       const p0=proj(b.trail[i-1].x,b.trail[i-1].z,b.trail[i-1].y);
       const p1=proj(b.trail[i].x,b.trail[i].z,b.trail[i].y);
-      ctx.lineWidth=1+i*0.35;
+      ctx.lineWidth=1+i*0.3;
       ctx.beginPath();ctx.moveTo(p0.x,p0.y);ctx.lineTo(p1.x,p1.y);ctx.stroke();
     }
   }
@@ -1207,47 +1288,10 @@ function drawBall(){
   const r=lerp(30,11,Math.max(0,Math.min(1,b.z)))*(W/420+0.35);
   ctx.fillStyle="rgba(0,0,0,.25)";
   ctx.beginPath();ctx.ellipse(ground.x,ground.floorY+3,r*0.95,r*0.32,0,0,Math.PI*2);ctx.fill();
-  /* 赤と黄色のツートン。rotX=前/逆回転、rotY=横回転で面が入れ替わる */
-  ctx.save();
-  ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.clip();
-  const base=ctx.createRadialGradient(p.x-r*0.35,p.y-r*0.35,r*0.2,p.x,p.y,r*1.15);
-  base.addColorStop(0,"#fff176");base.addColorStop(1,"#f9a825");
-  ctx.fillStyle=base;ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
-  for(let k=0;k<2;k++){
-    const ph=b.rotY+k*Math.PI;
-    const cx=p.x+Math.sin(ph)*r*0.78;
-    const cy=p.y-Math.sin(b.rotX+k*Math.PI)*r*0.55;
-    const rw=r*(0.16+0.42*Math.abs(Math.cos(ph)));
-    const rh=r*(0.55+0.45*Math.abs(Math.cos(b.rotX+k*Math.PI)));
-    const red=ctx.createRadialGradient(cx-rw*0.3,cy-rh*0.3,r*0.1,cx,cy,Math.max(rw,rh));
-    red.addColorStop(0,"#ef5350");red.addColorStop(1,"#b71c1c");
-    ctx.fillStyle=red;
-    ctx.beginPath();ctx.ellipse(cx,cy,rw,rh,Math.sin(ph)*0.5,0,Math.PI*2);ctx.fill();
-    /* 白い縫い目の縁取り */
-    ctx.strokeStyle="rgba(255,255,255,.9)";ctx.lineWidth=Math.max(1.4,r*0.07);
-    ctx.beginPath();ctx.ellipse(cx,cy,rw,rh,Math.sin(ph)*0.5,0,Math.PI*2);ctx.stroke();
-  }
-  /* 球面の陰影とハイライト */
-  const shade=ctx.createRadialGradient(p.x-r*0.4,p.y-r*0.45,r*0.15,p.x,p.y,r*1.2);
-  shade.addColorStop(0,"rgba(255,255,255,.38)");shade.addColorStop(0.55,"rgba(255,255,255,0)");
-  shade.addColorStop(1,"rgba(90,40,0,.30)");
-  ctx.fillStyle=shade;ctx.fillRect(p.x-r,p.y-r,r*2,r*2);
-  ctx.restore();
-  ctx.strokeStyle="rgba(120,60,10,.45)";ctx.lineWidth=1.4;
+  const sprite=renderBallSprite(b.rotX,b.rotY);
+  ctx.drawImage(sprite,p.x-r,p.y-r,r*2,r*2);
+  ctx.strokeStyle="rgba(90,50,10,.35)";ctx.lineWidth=1.2;
   ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.stroke();
-  if(Math.abs(b.sideSpin)>=0.35){
-    ctx.strokeStyle="rgba(106,27,154,.8)";ctx.lineWidth=Math.max(1.6,r*0.1);
-    const dir=b.sideSpin>0?1:-1;
-    ctx.beginPath();ctx.arc(p.x,p.y,r*1.22,dir>0?-0.6:Math.PI-0.9,dir>0?0.9:Math.PI+0.6);ctx.stroke();
-  }
-  if(b.underSpin){
-    /* 逆回転の矢印 */
-    ctx.strokeStyle="rgba(0,131,143,.85)";ctx.lineWidth=Math.max(1.6,r*0.1);
-    ctx.beginPath();ctx.arc(p.x,p.y,r*1.22,Math.PI*0.15,Math.PI*0.85);ctx.stroke();
-    const ax=p.x+Math.cos(Math.PI*0.85)*r*1.22,ay=p.y+Math.sin(Math.PI*0.85)*r*1.22;
-    ctx.fillStyle="rgba(0,131,143,.9)";
-    ctx.beginPath();ctx.moveTo(ax-r*0.22,ay);ctx.lineTo(ax+r*0.1,ay-r*0.18);ctx.lineTo(ax+r*0.12,ay+r*0.2);ctx.closePath();ctx.fill();
-  }
 }
 function draw(){
   ctx.clearRect(0,0,W,H);
@@ -1257,6 +1301,9 @@ function draw(){
   drawRoom(t);
   if(G)drawOpponent(t);
   drawChair(-1);drawChair(1);
+  /* ネットした相手の球が手前に見えないよう、奥側の球は暖簾より先に描く */
+  const ballBehind=G&&G.ball.mode!=="idle"&&G.ball.z>0.5;
+  if(ballBehind)drawBall();
   drawCurtain(t);
   if(G){
     /* パーティクル */
@@ -1277,7 +1324,7 @@ function draw(){
       ctx.beginPath();ctx.ellipse(lp.x,lp.floorY,7*lp.s,2.6*lp.s,0,0,Math.PI*2);ctx.stroke();
     }
     drawTargetPreview(t);
-    drawBall();
+    if(!ballBehind)drawBall();
     /* 自分のラケットは描かない（視点は自分の目線） */
   }
   ctx.restore();

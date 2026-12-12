@@ -1522,70 +1522,91 @@ function netRaw(event,payload){
 }
 function netDisconnect(){
   if(!NET)return;
-  NET.intentional=true;
-  if(NET.heartbeat)clearInterval(NET.heartbeat);
-  try{if(NET.ws)NET.ws.close();}catch(e){}
-  NET=null;hideOnlineBanner();
+  const net=NET;NET=null;   /* 先に切り離す: close完了前に届くpresence等を無効化 */
+  net.intentional=true;
+  if(net.heartbeat)clearInterval(net.heartbeat);
+  if(net.conflictTimer)clearTimeout(net.conflictTimer);
+  if(net.ws){net.ws.onopen=net.ws.onmessage=net.ws.onclose=net.ws.onerror=null;
+    try{net.ws.close();}catch(e){}}
+  hideOnlineBanner();
+}
+function netClientId(){
+  /* 同じタブでの再入室は同じpresenceキーを使い、自分の幽霊と衝突しない */
+  try{
+    let id=sessionStorage.getItem("wasitsuClientId");
+    if(!id){id="c"+Math.random().toString(36).slice(2,10);
+      sessionStorage.setItem("wasitsuClientId",id);}
+    return id;
+  }catch(e){return "c"+Math.random().toString(36).slice(2,10);}
 }
 function netConnect(code,role){
   netDisconnect();
   NET={code:code,role:role,topic:"realtime:wasitsu-"+code,ws:null,ref:0,seq:0,lastSeq:0,
        pointId:1,finalizedPointId:0,peers:{},joined:false,started:false,intentional:false,
-       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,
-       clientId:"c"+Math.random().toString(36).slice(2,10)};
+       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,conflictTimer:null,
+       clientId:netClientId()};
   netOpenSocket();
 }
 function netOpenSocket(){
+  const net=NET;if(!net)return;
   const ws=new WebSocket("wss://"+SB_URL.replace("https://","")+"/realtime/v1/websocket?apikey="+SB_KEY+"&vsn=1.0.0");
-  NET.ws=ws;
+  net.ws=ws;
+  /* ハンドラはこの接続(net)に固定する。切断・再接続後に古いソケットから
+     届いたイベントが、nullや新しいNETを触って落ちるのを防ぐ。 */
+  const alive=()=>NET===net&&net.ws===ws;
   ws.onopen=()=>{
-    NET.helloSent=false;
-    netRaw("phx_join",{config:{broadcast:{self:false,ack:false},
-      presence:{key:NET.clientId},private:false}});
+    if(!alive())return;
+    net.helloSent=false;
+    net.joinRef=String(++net.ref);
+    ws.send(JSON.stringify({topic:net.topic,event:"phx_join",
+      payload:{config:{broadcast:{self:false,ack:false},
+      presence:{key:net.clientId},private:false}},ref:net.joinRef}));
   };
   ws.onmessage=e=>{
+    if(!alive())return;
     let m;try{m=JSON.parse(e.data);}catch(_){return;}
-    if(m.event==="phx_reply"&&m.payload&&m.payload.status==="ok"&&!NET.joined){
-      NET.joined=true;NET.reconnects=0;
+    if(m.event==="phx_reply"&&m.ref===net.joinRef&&m.payload&&m.payload.status==="ok"&&!net.joined){
+      net.joined=true;net.reconnects=0;
       netRaw("presence",{type:"presence",event:"track",
-        payload:{role:NET.role,clientId:NET.clientId}});
-      if(NET.heartbeat)clearInterval(NET.heartbeat);
-      NET.heartbeat=setInterval(()=>{
-        if(NET&&NET.ws&&NET.ws.readyState===1)
-          try{NET.ws.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++NET.ref)}));}catch(_){}
+        payload:{role:net.role,clientId:net.clientId}});
+      if(net.heartbeat)clearInterval(net.heartbeat);
+      net.heartbeat=setInterval(()=>{
+        if(alive()&&ws.readyState===1)
+          try{ws.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++net.ref)}));}catch(_){}
       },25000);
-      if(NET.role==="guest"&&!NET.helloSent){NET.helloSent=true;netSend("hello",{});}
       netEvaluatePeers();
     }else if(m.event==="presence_state"){
-      NET.peers={};
+      net.peers={};
       Object.keys(m.payload||{}).forEach(k=>{
-        const meta=(m.payload[k].metas||[])[0];
-        if(meta&&k!==NET.clientId)NET.peers[k]=meta;
+        ((m.payload[k]||{}).metas||[]).forEach(meta=>{
+          if(meta&&k!==net.clientId&&meta.clientId!==net.clientId)net.peers[k]=meta;
+        });
       });
       netEvaluatePeers();
     }else if(m.event==="presence_diff"){
       const joins=(m.payload&&m.payload.joins)||{},leaves=(m.payload&&m.payload.leaves)||{};
       Object.keys(joins).forEach(k=>{
-        const meta=(joins[k].metas||[])[0];
-        if(meta&&k!==NET.clientId)NET.peers[k]=meta;
+        ((joins[k]||{}).metas||[]).forEach(meta=>{
+          if(meta&&k!==net.clientId&&meta.clientId!==net.clientId)net.peers[k]=meta;
+        });
       });
-      Object.keys(leaves).forEach(k=>{delete NET.peers[k];});
+      Object.keys(leaves).forEach(k=>{delete net.peers[k];});
       netEvaluatePeers();
     }else if(m.event==="broadcast"&&m.payload){
       netHandle(m.payload.event,m.payload.payload||{});
     }
   };
   ws.onclose=()=>{
-    if(!NET||NET.intentional)return;
-    NET.joined=false;
-    if(NET.heartbeat)clearInterval(NET.heartbeat);
-    if(NET.reconnects<5){
-      NET.reconnects++;
-      if(NET.started)showOnlineBanner("接続が切れました。再接続しています…",false);
+    if(!alive()||net.intentional)return;
+    net.joined=false;
+    if(net.heartbeat)clearInterval(net.heartbeat);
+    if(net.reconnects<5){
+      net.reconnects++;
+      if(net.started)showOnlineBanner("接続が切れました。再接続しています…",false);
       else setOnlineStatus("接続が切れました。再接続しています…");
-      setTimeout(()=>{if(NET&&!NET.intentional)netOpenSocket();},1200*NET.reconnects);
+      setTimeout(()=>{if(NET===net&&!net.intentional)netOpenSocket();},1200*net.reconnects);
     }else{
-      if(NET.started){stopBGM();if(G)G.phase="over";
+      if(net.started){stopBGM();if(G)G.phase="over";
         showOnlineBanner("接続が切れました。",true);}
       else setOnlineStatus("接続できませんでした。もう一度お試しください。");
     }
@@ -1593,25 +1614,42 @@ function netOpenSocket(){
   ws.onerror=()=>{try{ws.close();}catch(_){}};
 }
 function netPeerRoles(){
+  if(!NET||!NET.peers)return[];
   return Object.keys(NET.peers).map(k=>NET.peers[k].role);
 }
 function netEvaluatePeers(){
   if(!NET||!NET.joined)return;
+  const net=NET;
   const roles=netPeerRoles();
-  const oppRole=NET.role==="host"?"guest":"host";
-  if(roles.indexOf(NET.role)>=0&&!NET.started){
-    /* 同じ役割が既にいる＝コード衝突（ホスト）／満員（ゲスト） */
-    setOnlineStatus(NET.role==="host"
-      ?"そのコードは使われています。もう一度「部屋を作る」を押してください。"
-      :"その部屋は満員です。");
-    netDisconnect();return;
-  }
-  if(roles.indexOf(oppRole)>=0){
-    if(NET.role==="guest"&&!NET.started){
-      setOnlineStatus("相手が見つかりました。開始を待っています…");
-      if(!NET.helloSent){NET.helloSent=true;netSend("hello",{});}
+  const oppRole=net.role==="host"?"guest":"host";
+  if(roles.indexOf(net.role)>=0&&!net.started){
+    /* 同じ役割がいる＝コード衝突（ホスト）／満員（ゲスト）。
+       ただし直前に切断した接続のpresence（幽霊）が数秒残ることがあるため、
+       即断せず猶予を置いて再判定する。幽霊はpresence_diffのleavesで消える。 */
+    if(!net.conflictTimer){
+      setOnlineStatus("部屋コード "+net.code+" ：接続を確認しています…");
+      net.conflictTimer=setTimeout(()=>{
+        net.conflictTimer=null;
+        if(NET!==net||net.started)return;
+        if(netPeerRoles().indexOf(net.role)>=0){
+          setOnlineStatus(net.role==="host"
+            ?"そのコードは使われています。もう一度「部屋を作る」を押してください。"
+            :"その部屋は満員です。");
+          netDisconnect();
+        }else netEvaluatePeers();
+      },4000);
     }
-  }else if(NET.started&&G&&(G.phase==="play"||G.phase==="over")){
+    return;
+  }
+  if(net.conflictTimer){clearTimeout(net.conflictTimer);net.conflictTimer=null;}
+  if(roles.indexOf(oppRole)>=0){
+    if(net.role==="guest"&&!net.started){
+      setOnlineStatus("相手が見つかりました。開始を待っています…");
+      if(!net.helloSent){net.helloSent=true;netSend("hello",{});}
+    }else if(net.role==="guest"&&net.started&&!net.helloSent){
+      net.helloSent=true;netSend("hello",{});   /* 再接続: 同期し直しを依頼 */
+    }
+  }else if(net.started&&G&&(G.phase==="play"||G.phase==="over")){
     stopBGM();G.phase="over";
     showOnlineBanner("相手が切断しました。",true);
   }else if(!NET.started){

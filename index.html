@@ -161,7 +161,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   ・フリックの<b>角度と離す位置の左右</b>でコースを打ち分けます（斜めに払うほど横のコース）<br>
   ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
   ・直線ではなく<b>「ノの字」やその逆の弧</b>を描いて払うと<b>横回転</b>がかかり、球が横に曲がってバウンド後に跳ねます<br>
-  ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（ドロップショット）。バウンド直後のライジングで打っても<b>必ず暖簾を越えてコート内に落ちます</b>（深さの細かい調整は不要）。落ちた後は<b>少し跳ねてから低く滑って</b>横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
+  ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（ドロップショット）。<b>フリックを始めた地点が落下地点</b>なので、相手コートの狙いたい場所から下へ払ってください。バウンド直後のライジングで打っても<b>必ず暖簾を越えてコート内に落ちます</b>。落ちた後は<b>少し跳ねてから低く滑って</b>横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
   ・ライジングの瞬間に打てると PERFECT！
   <h3>ボレーのルール</h3>
   ボレー（バウンド前に打つ）は<b>禁止</b>です。相手がどこから打っても、必ず<b>バウンドしてから</b>打ち返してください。バウンド前に打つとミスになります。
@@ -265,8 +265,36 @@ function detectUnderspin(points){
   const dy=b.y-a.y,dx=Math.abs(b.x-a.x);
   return dy>=42&&dy>dx*0.85;
 }
+/* アンダースピンの狙い: 下スワイプの開始地点そのものを落下地点にする。
+   画面座標をコート床面の投影（proj）から逆算する:
+     床の画面y = 0.80-0.65*z、画面x = 0.5+x*0.42*(1.12-0.62*z)
+   開始地点が相手コート内なら、ほぼその場所に落ちる。暖簾際・奥・横へ
+   はみ出した開始地点だけ、安全な範囲（z 0.56〜0.94、|x|<=0.92）へ寄せる */
+function underspinTarget(aimX,aimY){
+  const tz=Math.max(0.56,Math.min(0.94,(0.80-aimY)/0.65));
+  const s=1.12-0.62*tz;
+  const tx=Math.max(-0.92,Math.min(0.92,((aimX==null?0.5:aimX)-0.5)/(0.42*s)));
+  return {tx,tz,depth:(tz-0.56)/0.38};
+}
+/* 軌道の時間配分: 浅い落下地点だと暖簾を越えるのが飛翔の終盤になり、
+   頂点から真下へ落ちて見える。進行度を指数関数で前倒しし、暖簾通過を
+   飛翔の72%時点までに早める（落下時刻・落下地点・暖簾上の高さは不変） */
+function warpProgress(t,k){
+  if(!k)return t;
+  return (Math.exp(k*t)-1)/(Math.exp(k)-1);
+}
+function trajectoryWarpK(netFrac,netTime){
+  if(!(netFrac>netTime))return 0;
+  let lo=-12,hi=0;
+  for(let i=0;i<48;i++){
+    const mid=(lo+hi)/2;
+    if(warpProgress(netTime,mid)>netFrac)lo=mid;else hi=mid;
+  }
+  return (lo+hi)/2;
+}
 /* フリック→ショット判定。
-   opts:{releaseY:指を離した画面y, velocity:フリック速度(画面高さ/秒),
+   opts:{releaseY:指を離した画面y, aimX/aimY:下スワイプ開始地点の画面座標,
+         velocity:フリック速度(画面高さ/秒),
          contactY:打点の高さ, riskRoll:0〜1(リスク判定用、省略時0.5)} */
 function judgeShot(dx,baseX,under,opts){
   opts=opts||{};
@@ -279,17 +307,19 @@ function judgeShot(dx,baseX,under,opts){
   let fault=rd.fault,reason=null;
   let tz=rd.tz;
   if(under){
-    /* アンダースピン（ドロップショット）: バウンド直後のライジングなど
-       低い打点でも、ボールが畳から離れた後（contactY>0）に打てば
-       必ず暖簾を越えて相手コート内に落ちる。指の精密な深さ調整は不要で、
-       払い始めの高さ（aimY）は浅め〜中間の範囲内での深さの目安にだけ使う。
-       横コースもライン内に収める。打点が畳に接した瞬間（contactY<=0）も
-       ライジング直後として同じ扱いにし、ネットミスにはしない。
+    /* アンダースピン（ドロップショット）: 下スワイプの開始地点が落下地点。
+       開始地点の画面位置を相手コート床面へ逆投影し、深さも横コースも
+       その場所を狙える。バウンド直後のライジングなど低い打点でも、
+       ボールが畳から離れた後（contactY>0）に打てば必ず暖簾を越えて
+       コート内に落ちる（開始地点が範囲外なら安全な範囲へ寄せる）。
+       打点が畳に接した瞬間（contactY<=0）も同じ扱いでネットミスにしない。
        低打点リスク（speedRisk）はアンダースピンには適用しない */
-    const uDepth=rd.depth;
-    tz=0.58+uDepth*0.28;                       /* 0.58〜0.86: 常にコート内 */
-    tx=Math.max(-0.92,Math.min(0.92,tx));      /* 横もライン内 */
-    return {fault:null,reason:null,tx,tz,peak:0.98+uDepth*0.16,dur:1.08-speed*0.14,
+    const target=underspinTarget(opts.aimX,releaseY);
+    const uDepth=target.depth;
+    tz=target.tz;                              /* 0.56〜0.94: 常にコート内 */
+    if(opts.aimX!=null)tx=target.tx;           /* 横も開始地点で狙える */
+    else tx=Math.max(-0.92,Math.min(0.92,tx));
+    return {fault:null,reason:null,tx,tz,peak:0.66+uDepth*0.18,dur:1.08-speed*0.14,
             depth:uDepth,speed,underSpin:true,risk:0};
   }
   /* スピードボールのリスク: 低い打点で速く打つと軌道が乱れる */
@@ -367,7 +397,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,sideCurveAmp,sideBounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,sideCurveAmp,sideBounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -630,13 +660,26 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   }
   b.from={x:fromX,z:fromZ,y:fromY};b.to={x:toX,z:toZ,y:0};
   b.peak=shot.peak;b.dur=shot.dur;
-  /* 見た目と判定を一致させる: カーテン上端の高さは NET_Y+0.10=0.52。
-     ネットでない球はカーテン位置(z=0.5)で必ず上端より上を通る弧にする。
-     弧の頂点はカーテン位置に置き、浅い球はネットを越えてから急に落ちる形。
-     ネットフォルト球だけ頂点を上端より下にしてカーテンに当たって見える */
-  b.netT=(toZ!==fromZ)?clamp((0.5-fromZ)/(toZ-fromZ),0.05,0.98):0.5;
+  /* 見た目と判定を一致させる: 暖簾上端の高さは NET_Y+0.10=0.52。
+     ネットでない球は暖簾位置(z=0.5)で必ず上端より上を通る弧にする。
+     ただし浅い落下地点では、z方向に等速だと暖簾通過が飛翔の終盤になり、
+     頂点から真下へ落ちて見える（横アウト等で暖簾を越えない球も、旧実装は
+     頂点時刻を98%に丸めていたため同じ見え方になった）。
+     そこで進行度を前倒しして暖簾通過を72%時点までに早め、下降時間を確保する。
+     ネットフォルト球は暖簾に当たる瞬間まで上昇し、その後dropで落ちる */
+  const netFrac=(toZ!==fromZ)?(0.5-fromZ)/(toZ-fromZ):0.5;
+  b.warpK=0;
+  if(shot.fault==="net"){
+    b.apexT=1;
+  }else if(netFrac>0&&netFrac<1){
+    b.apexT=clamp(netFrac,0.18,0.72);
+    if(netFrac>0.72)b.warpK=trajectoryWarpK(netFrac,0.72);
+  }else{
+    b.apexT=0.5;   /* 暖簾を越えない横アウト等は中間で頂点 */
+  }
+  b.netT=b.apexT;
   b.apexY=shot.fault==="net"?0.36
-    :b.underSpin?0.84
+    :b.underSpin?clamp(0.62+(shot.depth==null?0.35:shot.depth)*0.22,0.62,0.84)
     :clamp(0.63+(shot.peak-0.6)*0.38,0.63,0.86);
   b.x=fromX;b.z=fromZ;b.y=fromY;
   if(hitter==="cpu")G.cpuSwing=1;else G.racketSwing=1;
@@ -815,12 +858,16 @@ function update(dt){
     b.rotY+=dt*b.sideSpin*13;
     b.t+=dt/b.dur;
     const t=Math.min(b.t,1);
+    /* 浅い球は進行度を前倒しし、暖簾通過後の下降時間を確保する
+       （真下へ落ちて見えるのを防ぐ。落下時刻と落下地点は不変） */
+    const prog=warpProgress(t,b.warpK||0);
     /* 横回転で飛翔が横に曲がる（落下地点は変わらず、途中がふくらむ）。
        曲がり角は sideCurveAmp で現実的な範囲に上限を設ける */
-    b.x=lerp(b.from.x,b.to.x,t)+sideCurveAmp(b.sideSpin,b.to.z-b.from.z)*Math.sin(Math.PI*t);
-    b.z=lerp(b.from.z,b.to.z,t);
-    if(t<b.netT){const u=t/b.netT;b.y=lerp(b.from.y,b.apexY,Math.pow(Math.sin(u*Math.PI/2),0.9));}
-    else{const v=(t-b.netT)/Math.max(0.02,1-b.netT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
+    b.x=lerp(b.from.x,b.to.x,prog)+sideCurveAmp(b.sideSpin,b.to.z-b.from.z)*Math.sin(Math.PI*prog);
+    b.z=lerp(b.from.z,b.to.z,prog);
+    const apexT=b.apexT==null?b.netT:b.apexT;
+    if(t<apexT){const u=t/apexT;b.y=lerp(b.from.y,b.apexY,Math.pow(Math.sin(u*Math.PI/2),0.9));}
+    else{const v=(t-apexT)/Math.max(0.02,1-apexT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
     b.trail.push({x:b.x,z:b.z,y:b.y});if(b.trail.length>22)b.trail.shift();
     if(b.t>=1){
       if(b.fault){const dropScale=G.mode==="online"?ONLINE_BOUNCE_TIME:1;
@@ -982,7 +1029,7 @@ function tryFlick(p,isRelease){
   const incoming=b.hitter==="cpu"&&b.z<0.46&&b.z>-0.08&&(b.mode==="bounce"||b.mode==="fly");
   if(!isServe&&!incoming)return;
   if(b.fault)return;   /* CPUフォルト球は打てない。そのままCPU失点で確定する */
-  const opts={releaseY:p.y,aimY:fi.aimY,releaseX:p.x,velocity:fi.velocity,
+  const opts={releaseY:p.y,aimY:fi.aimY,aimX:fi.start.x,releaseX:p.x,velocity:fi.velocity,
               contactY:isServe?0.42:b.y,riskRoll:Math.random()};
   if(isServe){
     lastFlickAt=now;pointer.spent=true;
@@ -1022,7 +1069,7 @@ function drawTargetPreview(t){
   const fi=flickInput({x:pointer.x,y:pointer.y});
   if(!fi||fi.dy<18)return;
   const shot=judgeShot(fi.course,b.mode==="serveHold"?0.1:b.x,fi.under,
-    {releaseY:pointer.y,aimY:fi.aimY,releaseX:pointer.x,velocity:fi.velocity,contactY:b.y,riskRoll:0.5});
+    {releaseY:pointer.y,aimY:fi.aimY,aimX:fi.start.x,releaseX:pointer.x,velocity:fi.velocity,contactY:b.y,riskRoll:0.5});
   const tz=clamp(shot.tz,0.5,1.12),tx=clamp(shot.tx,-1.3,1.3);
   const lp=proj(tx,tz,0);
   const danger=shot.fault==="net"||shot.fault==="out"||shot.risk>0.45;

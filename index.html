@@ -210,9 +210,15 @@ function flightCurveX(fromX,toX,sideSpin,dz,prog){
   return fromX+(toX-fromX)*prog+amp*(prog*prog-prog);
 }
 /* バウンド後の横跳ね: 飛行中の曲がりは sideCurveAmp で現実的に抑えたまま、
-   バウンド後は横へ強く逃がす */
+   着地で方向がカクッと変わり、コート外側へ強く逃げる（Umeda手描きイメージ）。
+   スピンが強いほど横速度を増やし、前進成分を相対的に抑えることで、
+   逃げ角度は弱い球で従来近く、強い球で約50〜65度まで連続的に開く */
 function sideBounceVx(sideSpin){
-  return Math.max(-0.42,Math.min(0.42,(sideSpin||0)*0.65));
+  return Math.max(-0.60,Math.min(0.60,(sideSpin||0)*0.72));
+}
+function bounceVz(sideSpin,dir,vzScale){
+  const mag=Math.min(1,Math.abs(sideSpin||0));
+  return dir*0.52*(1-0.38*mag*mag)*(vzScale==null?1:vzScale);
 }
 /* バウンド直後の横速度。横回転が強い球は、遠近投影で画面中央へ
    寄って見える分（奥へ進むほど画面xが中央へ縮む）を補い、画面上でも
@@ -220,15 +226,18 @@ function sideBounceVx(sideSpin){
    dir=+1: 相手側へ（z増加）、dir=-1: 自分側へ（z減少） */
 function bounceVx(sideSpin,courseDx,x,z,dir,vzScale,vyScale){
   let vx=courseDx*0.14*vyScale+sideBounceVx(sideSpin)*vzScale;
-  if(Math.abs(sideSpin||0)>=0.35){
+  const mag=Math.abs(sideSpin||0);
+  if(mag>=0.2){
     const sign=sideSpin<0?-1:1;
     const s=1.12-0.62*Math.max(0,Math.min(1,z));   /* proj の縮尺 */
-    const vz=dir*0.52*vzScale;
-    /* 画面上の横移動率 vx*s-0.62*x*vz が回転方向へ最低限残る vx */
+    const vz=bounceVz(sideSpin,dir,vzScale);
+    /* 画面上の横移動率 vx*s-0.62*x*vz が回転方向へ最低限残る vx。
+       補正はスピン量に応じて滑らかに効かせ、角度が跳ねないようにする */
     const need=(sign*0.045*vzScale+0.62*x*vz)/s;
-    const cap=0.58*vzScale;
-    if(sign>0)vx=Math.max(vx,Math.min(need,cap));
-    else vx=Math.min(vx,Math.max(need,-cap));
+    const cap=0.70*vzScale;
+    const ramp=Math.max(0,Math.min(1,(mag-0.2)/0.25));
+    if(sign>0)vx=Math.max(vx,vx+(Math.min(need,cap)-vx)*ramp);
+    else vx=Math.min(vx,vx+(Math.max(need,-cap)-vx)*ramp);
   }
   return vx;
 }
@@ -432,7 +441,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -631,7 +640,7 @@ const HINTS=[
   "💡 バウンド直後のライジングで打つと、速い球でも安全",
   "💡 指を離す位置が落下地点。暖簾の上端より手前で離すとネット",
   "💡 逆回転は下スワイプの開始地点が落下地点",
-  "💡 「（」で右曲がり、「）」で左曲がり。バウンド後もそのまま奥へ逃げる",
+  "💡 「（」で右曲がり、「）」で左曲がり。着地でカクッと外へ逃げる",
   "💡 深く狙うと相手を下げられる。浅い球にはドロップが効く",
   "💡 速く払うほど速い球。ただし低い打点ではミスが増える",
   "💡 畳の枠に乗るオンザラインはイン",
@@ -916,8 +925,19 @@ function update(dt){
   const lv=LEVELS[G.level];
   let cpuTarget=0;
   if(b.hitter==="player"&&(b.mode==="fly"||b.mode==="bounce")){
-    /* 横回転のバウンド後の逃げも読み、逃げる先へ寄る（返球不能にならないよう） */
-    const intercept=b.to?b.to.x+(b.to.x-(b.from?b.from.x:0))*0.18+sideBounceVx(b.sideSpin)*0.35:b.x;
+    /* 横回転のバウンド後の逃げも読み、返球時点の到達位置へ寄る。
+       強い横回転は前進が相対的に遅く横へ長く逃げるため、固定時間ではなく
+       CPUの返球ライン（z=0.87）へ届くまでの時間で逃げ量を見積もる */
+    let intercept=b.x;
+    if(b.to){
+      if(b.underSpin)intercept=b.to.x+(b.to.x-(b.from?b.from.x:0))*0.18+sideBounceVx(b.sideSpin)*0.35;
+      else{
+        const vxEst=bounceVx(b.sideSpin,b.to.x-(b.from?b.from.x:0),b.to.x,b.to.z,1,1,1);
+        const vzEst=Math.max(0.1,Math.abs(bounceVz(b.sideSpin,1,1)));
+        const tEst=clamp(Math.max(0.16,(0.87-b.to.z)/vzEst),0.16,0.95);
+        intercept=b.to.x+vxEst*tEst;
+      }
+    }
     /* 横に振られたら畳の線の外まで踏み出して追う */
     cpuTarget=b.underSpin?clamp(intercept,-1.1,1.1)   // アンダースピンは浅い球に前に詰める（それでも届きにくい）
       :clamp(intercept+Math.sign(intercept)*Math.max(0,Math.abs(intercept)-0.68)*0.55,-1.32,1.32);
@@ -977,7 +997,7 @@ function update(dt){
            中央へ寄って見える分も補うので、画面上でも斜め奥へ逃げ続ける。
            横跳ね成分はvzと同じ尺度で縮めるので、オンラインでも逃げる
            角度・量がオフラインと一致する（受信側も sideSpin から再現可能） */
-        b.vz=dir*0.52*vzScale;b.vx=bounceVx(b.sideSpin,b.to.x-b.from.x,b.x,b.z,dir,vzScale,vyScale);b.vy=1.28*vyScale;
+        b.vz=bounceVz(b.sideSpin,dir,vzScale);b.vx=bounceVx(b.sideSpin,b.to.x-b.from.x,b.x,b.z,dir,vzScale,vyScale);b.vy=1.28*vyScale;
       }
     }
     return;

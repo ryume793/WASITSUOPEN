@@ -28,8 +28,6 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 #msg small{display:block;font-size:13px;font-weight:700;color:#8a5a28}
 #timing{display:none;position:absolute;left:50%;bottom:29%;white-space:nowrap;transform:translateX(-50%);z-index:6;font-size:30px;font-weight:900;color:#ffd54f;text-shadow:0 2px 0 #7a4a12,0 0 14px rgba(255,180,0,.7);opacity:0;pointer-events:none;letter-spacing:1px}
 #timing.on{opacity:1;transition:opacity .1s}
-#volleyBadge{display:none;position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 104px);transform:translateX(-50%) scale(.85);z-index:7;background:#e53935;color:#fff;font-weight:900;font-size:17px;padding:6px 18px;border-radius:999px;border:2px solid #fff;box-shadow:0 4px 14px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:all .15s}
-#volleyBadge.on{opacity:1;transform:translateX(-50%) scale(1)}
 #hintBar{display:none;position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;color:#fff8e7;font-size:12.5px;font-weight:700;text-shadow:0 1px 4px #000;z-index:5;pointer-events:none}
 .screen{position:absolute;inset:0;z-index:20;display:none;touch-action:pan-y;flex-direction:column;align-items:center;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);background:linear-gradient(180deg,rgba(58,40,23,.55),rgba(43,29,18,.88))}
 .screen.on{display:flex}
@@ -93,7 +91,6 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="msg"></div>
 <div id="timing"></div>
 <div id="hintBar" style="display:none">ネットより上で指を離そう！離す位置＝落下地点。速く払うと速い球（赤い軌道）、下へ払うと変化するアンダースピン（青い軌道）</div>
-<div id="volleyBadge">ボレーOK！</div>
 <div id="onlineBanner"><div id="onlineBannerText"></div><button id="onlineTitleBtn" style="display:none">タイトルへ</button></div>
 
 <!-- ===== start (tap to unlock audio) ===== -->
@@ -158,12 +155,12 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   落下地点は手前寄り。<b>バウンド直後のライジング</b>をフリックでパパンと打ち返します。<b>画面の下端ではなく、少し上で</b>フリックしてください（下端だとホームジェスチャーでアプリが閉じます）。<br>
   ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>暖簾の上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥の端を越える位置だとアウト、横の端を越えてもアウト。フリック中は畳に落下予測マーカーが出ます<br>
   ・フリックの<b>角度と離す位置の左右</b>でコースを打ち分けます（斜めに払うほど横のコース）<br>
-  ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近・ボレー）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
+  ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
   ・直線ではなく<b>「ノの字」やその逆の弧</b>を描いて払うと<b>横回転</b>がかかり、球が横に曲がってバウンド後に跳ねます<br>
-  ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（ドロップショット）。バウンド直後のライジングで打っても<b>必ず暖簾を越えてコート内に落ちます</b>（深さの細かい調整は不要）。バウンド後は低く滑って横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
+  ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（ドロップショット）。バウンド直後のライジングで打っても<b>必ず暖簾を越えてコート内に落ちます</b>（深さの細かい調整は不要）。落ちた後は<b>少し跳ねてから低く滑って</b>横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
   ・ライジングの瞬間に打てると PERFECT！
   <h3>ボレーのルール</h3>
-  ボレー（バウンド前に打つ）ができるのは、<b>相手が畳の横の線より外で打った時だけ</b>。その時は相手のラケットの下に赤い輪が出ます。相手を横に振ってラインの外へ追い出すとチャンスです。ライン内からの球をボレーするとミスになります。
+  ボレー（バウンド前に打つ）は<b>禁止</b>です。相手がどこから打っても、必ず<b>バウンドしてから</b>打ち返してください。バウンド前に打つとミスになります。
   <h3>和室ならではのミス</h3>
   ・離す位置が低すぎる／低い打点で速く打ちすぎる → 暖簾に引っかかる<br>
   ・離す位置が高すぎる／低い打点で力みすぎる → アウト（相手の後ろへ飛んでいく）<br>
@@ -186,8 +183,22 @@ const LEVELS={
   hard:  {label:"むつかしい",cpuSpeed:1.7,  reach:0.95, fault:0.045,shotDur:0.59, course:1.0, spinRate:0.45, underRate:0.28}
 };
 const SIDE_LINE=1;   // 畳の横の端（長辺の縁）＝サイドライン（|x|>1 でライン外）
-/* ボレー可否: 相手がサイドラインより外で打った時だけボレーできる */
-function canVolley(hitFromX){ return Math.abs(hitFromX)>SIDE_LINE; }
+/* ボレーは禁止で統一: 相手がどこから打ってもバウンド前に打てない */
+function canVolley(hitFromX){ return false; }
+/* 横回転の曲がり上限: 飛翔中の横ずれ量（振幅）を、進行方向の距離に対して
+   現実的な範囲に抑える。最大でも初期の進行方向が直線から約22度しか
+   ずれない（sin曲線の最大傾き = 振幅*PI/|dz| <= tan(22度)）。
+   以前は振幅0.34で、入射〜出射で90度近く方向が変わることがあった */
+const SIDE_CURVE_MAX_AMP=0.13;
+function sideCurveAmp(sideSpin,dz){
+  const cap=Math.min(SIDE_CURVE_MAX_AMP,Math.abs(dz)*0.128); /* tan(22°)/PI≈0.128 */
+  const amp=Math.min(Math.abs(sideSpin||0)*0.16,cap);
+  return (sideSpin<0?-1:1)*amp;
+}
+/* バウンド後の横跳ね速度にも上限（vz約0.52に対して最大約19度） */
+function sideBounceVx(sideSpin){
+  return Math.max(-0.18,Math.min(0.18,(sideSpin||0)*0.28));
+}
 /* フリック角度→コース。dxPx:横の払い量, dyPx:上向きの払い量。角度がそのままコースに効く */
 function flickCourse(dxPx,dyPx){
   if(dyPx<=0)return 0;
@@ -343,7 +354,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,sideCurveAmp,sideBounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -498,7 +509,7 @@ let NET=null;   /* オンライン対戦の接続状態 */
 const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
 const NET_Y=0.42;
-function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,volleyOk:false,bouncedAt:-9};}
+function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
      server:mode==="online"?(NET&&NET.role==="host"?"player":"cpu"):"player",
@@ -542,9 +553,8 @@ function showTiming(label){return;
   t.style.color=label==="PERFECT!"?"#ffd54f":(label==="GOOD"?"#a5d6a7":"#ef9a9a");
   clearTimeout(timingTimer);timingTimer=setTimeout(()=>t.classList.remove("on"),750);
 }
-function setVolleyBadge(on){ $("volleyBadge").classList.toggle("on",!!on); }
 function beginPoint(){
-  G.rally=0;G.cheerAt=0;G.cpuX=0;G.cpuPrevX=0;G.cpuFace="normal";setVolleyBadge(false);
+  G.rally=0;G.cheerAt=0;G.cpuX=0;G.cpuPrevX=0;G.cpuFace="normal";
   G.ball=newBall();
   if(G.mode==="rally"){
     G.server="cpu";G.serveWait=0.7;
@@ -573,15 +583,12 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   const b=G.ball;
   if(G.mode==="online"&&hitter==="player"&&!shot._durScaled)shot.dur*=ONLINE_DUR;  /* 余裕ある速度 */
   b.hitter=hitter;b.fault=shot.fault;b.cpuTried=false;b.t=0;b.mode="fly";b.spin=rand(-6,6);
-  b.sideSpin=shot.sideSpin||0;b.underSpin=!!shot.underSpin;b.trail=[];b.speed=shot.speed||0.35;b.faultReason=shot.reason||null;
+  shot.sideSpin=Math.max(-1,Math.min(1,shot.sideSpin||0));b.sideSpin=shot.sideSpin;b.underSpin=!!shot.underSpin;b.trail=[];b.speed=shot.speed||0.35;b.faultReason=shot.reason||null;
   /* 軌道の色でショットが分かる: 速い球=赤、横回転=紫、アンダースピン=青、通常=白 */
   b.trailRGB=b.underSpin?"41,182,246":Math.abs(b.sideSpin)>=0.35?"186,104,200"
     :b.speed>=0.68?"239,83,80":"255,255,255";
   b.changeDir=b.underSpin?(Math.random()<0.5?-1:1):0;   // バウンド後の変化の向き
   b.hitFromX=fromX;b.bouncedAt=-9;
-  b.volleyOk=(hitter==="cpu"&&canVolley(fromX));
-  setVolleyBadge(b.volleyOk&&!shot.fault);
-  if(b.volleyOk&&!shot.fault)showTiming("ボレーOK！");
   const dir=hitter==="player"?1:-1;
   let toX=shot.tx,toZ=shot.tz;
   if(shot.fault==="net"){toZ=hitter==="player"?0.455:0.545;toX=shot.tx*0.8;}  /* 暖簾に当たって自分の側で落ちる */
@@ -664,7 +671,7 @@ function endPoint(winner,reason){
     if(NET.role==="guest"){
       /* 得点確定はホスト。自分側のミスはホストへ申告する */
       if(G.awaitPoint)return;
-      G.awaitPoint=true;setVolleyBadge(false);
+      G.awaitPoint=true;
       if(b.mode!=="drop")b.mode="dead";
       seCheer(winner==="player"?0.4:0.2);
       if(winner==="cpu")netSend("claim",{pointId:NET.pointId});
@@ -674,7 +681,7 @@ function endPoint(winner,reason){
     if(NET.finalizedPointId===NET.pointId)return;   /* 二重確定防止 */
     NET.finalizedPointId=NET.pointId;
   }
-  if(b.mode!=="drop")b.mode="dead";setVolleyBadge(false);  /* ネット球は落ち切るまで動かす */
+  if(b.mode!=="drop")b.mode="dead";  /* ネット球は落ち切るまで動かす */
   /* ポイント後の歓声: ラリーが長いほど盛り上がる */
   const cheerK=Math.min(1,0.25+G.rally*0.055);
   seCheer(winner==="player"||G.mode==="rally"?cheerK:cheerK*0.45);
@@ -756,7 +763,7 @@ function update(dt){
   let cpuTarget=0;
   if(b.hitter==="player"&&(b.mode==="fly"||b.mode==="bounce")){
     const intercept=b.to?b.to.x+(b.to.x-(b.from?b.from.x:0))*0.18:b.x;
-    /* 横に振られたら畳の線の外まで踏み出して追う（→ボレー解禁のきっかけ） */
+    /* 横に振られたら畳の線の外まで踏み出して追う */
     cpuTarget=b.underSpin?clamp(intercept,-1.1,1.1)   // アンダースピンは浅い球に前に詰める（それでも届きにくい）
       :clamp(intercept+Math.sign(intercept)*Math.max(0,Math.abs(intercept)-0.68)*0.55,-1.32,1.32);
   }
@@ -774,8 +781,9 @@ function update(dt){
     b.rotY+=dt*b.sideSpin*13;
     b.t+=dt/b.dur;
     const t=Math.min(b.t,1);
-    /* 横回転で飛翔が横に曲がる（落下地点は変わらず、途中がふくらむ） */
-    b.x=lerp(b.from.x,b.to.x,t)+b.sideSpin*0.34*Math.sin(Math.PI*t);
+    /* 横回転で飛翔が横に曲がる（落下地点は変わらず、途中がふくらむ）。
+       曲がり角は sideCurveAmp で現実的な範囲に上限を設ける */
+    b.x=lerp(b.from.x,b.to.x,t)+sideCurveAmp(b.sideSpin,b.to.z-b.from.z)*Math.sin(Math.PI*t);
     b.z=lerp(b.from.z,b.to.z,t);
     if(t<b.netT){const u=t/b.netT;b.y=lerp(b.from.y,b.apexY,Math.pow(Math.sin(u*Math.PI/2),0.9));}
     else{const v=(t-b.netT)/Math.max(0.02,1-b.netT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
@@ -788,11 +796,13 @@ function update(dt){
       const dir=b.hitter==="player"?1:-1;
       const vzScale=G.mode==="online"?0.78:1;   /* オンラインはバウンド後も余裕を */
       if(b.underSpin){
-        /* アンダースピンは少しバウンドして、低く滑りながら横へ変化する（返球可能） */
-        b.vz=dir*0.44*vzScale;b.vx=(b.to.x-b.from.x)*0.10+b.changeDir*0.38;b.vy=1.08;
+        /* ドロップショット: 落ちた後は少し跳ねて（頂点y約0.22、ボール半径より
+           はっきり上）から、低く滑りながら横へ変化する（返球可能）。
+           以前はvy=1.08で頂点y約0.11しかなく、跳ねずに滑って見えた */
+        b.vz=dir*0.44*vzScale;b.vx=(b.to.x-b.from.x)*0.10+b.changeDir*0.24;b.vy=1.55;
       }else{
-        /* 横回転はバウンド後に横へ跳ねる */
-        b.vz=dir*0.52*vzScale;b.vx=(b.to.x-b.from.x)*0.14+b.sideSpin*0.55;b.vy=1.28;
+        /* 横回転はバウンド後に横へ跳ねる（横跳ね速度にも上限） */
+        b.vz=dir*0.52*vzScale;b.vx=(b.to.x-b.from.x)*0.14+sideBounceVx(b.sideSpin);b.vy=1.28;
       }
     }
     return;
@@ -945,23 +955,11 @@ function tryFlick(p,isRelease){
     return;
   }
   if(b.mode==="fly"){
-    /* バウンド前＝ボレー。相手が畳の線より外で打った時だけOK */
-    if(!b.volleyOk){
-      if(b.z>0.34)return;                  // まだ遠いうちのフリックは構えとして無視
-      lastFlickAt=now;pointer.spent=true;
-      showMsg("ボレーはダメ！<small>相手が畳の線より外で打った時だけ</small>",1500);
-      seNet();endPoint("cpu","ボレー禁止の球を打ってしまった");
-      return;
-    }
+    /* バウンド前＝ボレーは禁止で統一（相手の打点位置によらない） */
+    if(b.z>0.34)return;                  // まだ遠いうちのフリックは構えとして無視
     lastFlickAt=now;pointer.spent=true;
-    const shot=judgeShot(fi.course,b.x,fi.under,opts);   // ボレーは高い打点＝速い球も安全
-    shot.dur=Math.max(0.34,shot.dur*0.85);
-    shot.sideSpin=fi.sideSpin;
-    showTiming(shot.fault?shot.reason||"ミス！":"ボレー！");sePerfect();
-    if(!shot.fault)seShot(shot,fi.sideSpin);
-    spawnParticles(b.x,b.z,b.y,"#ffd54f",14);
-    G.rally++;updateHUD();rallyCheer();
-    launchShot("player",shot,b.x,b.z,Math.max(b.y,0.3));
+    showMsg("ボレーはダメ！<small>バウンドしてから打とう</small>",1500);
+    seNet();endPoint("cpu","ボレー禁止の球を打ってしまった");
     return;
   }
   /* バウンド後＝ライジングで返す。判定は離した瞬間のボール状態 */
@@ -1159,13 +1157,6 @@ function drawRoom(t){
   ctx.strokeStyle="rgba(52,66,30,.8)";ctx.lineWidth=2.4;
   [[-1,0,1,0],[-1,1,1,1]].forEach(l=>{const a=proj(l[0],l[1],0),b=proj(l[2],l[3],0);
     ctx.beginPath();ctx.moveTo(a.x,a.floorY);ctx.lineTo(b.x,b.floorY);ctx.stroke();});
-  /* 相手がライン外にいる時はサイドラインを光らせる */
-  if(G&&Math.abs(G.cpuX)>SIDE_LINE){
-    const side=G.cpuX>0?1:-1;
-    const a=proj(side,0,0),b=proj(side,1,0);
-    ctx.strokeStyle="rgba(229,57,53,"+(0.55+Math.sin(t*7)*0.35)+")";ctx.lineWidth=5;
-    ctx.beginPath();ctx.moveTo(a.x,a.floorY);ctx.lineTo(b.x,b.floorY);ctx.stroke();
-  }
 }
 /* 椅子は横向きで向かい合わせ（背もたれが外側、座面がコート中央を向く） */
 function drawChair(side){
@@ -1317,13 +1308,8 @@ function safeS(){return W/420+0.35;}
 function drawOpponent(t){
   const p=proj(G.cpuX,1.03,0),s=p.s*(W/360+0.62);
   const cx=p.x,groundY=p.floorY;
-  const outside=Math.abs(G.cpuX)>SIDE_LINE;
-  /* ラケットの影とライン外サークル（ボレー解禁の目印） */
+  /* ラケットの影 */
   ctx.fillStyle="rgba(0,0,0,.20)";ctx.beginPath();ctx.ellipse(cx,groundY+5,44*s,9*s,0,0,Math.PI*2);ctx.fill();
-  if(outside){
-    ctx.strokeStyle="rgba(229,57,53,"+(0.6+Math.sin(t*7)*0.35)+")";ctx.lineWidth=3.5;
-    ctx.beginPath();ctx.ellipse(cx,groundY+5,52*s,12*s,0,0,Math.PI*2);ctx.stroke();
-  }
   /* ラケット: 低い構え（下に下げる）→返球でスイング。左右移動で少し揺れる */
   const swing=G.cpuSwing;
   const swingPhase=swing>0?Math.sin((1-swing)*Math.PI):0;

@@ -183,9 +183,9 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 "use strict";
 /* ================= 純粋ロジック（テスト対象） ================= */
 const LEVELS={
-  easy:  {label:"かんたん", cpuSpeed:0.85, reach:0.36, fault:0.16, shotDur:0.80, course:0.55, spinRate:0.08, underRate:0.06},
-  normal:{label:"ふつう",   cpuSpeed:1.25, reach:0.44, fault:0.09, shotDur:0.69, course:0.8, spinRate:0.25, underRate:0.15},
-  hard:  {label:"むつかしい",cpuSpeed:1.7,  reach:0.54, fault:0.045,shotDur:0.59, course:1.0, spinRate:0.45, underRate:0.28}
+  easy:  {label:"かんたん", cpuSpeed:0.85, reach:0.36, fault:0.10, shotDur:0.80, course:0.55, spinRate:0.08, underRate:0.06},
+  normal:{label:"ふつう",   cpuSpeed:1.25, reach:0.44, fault:0.055,shotDur:0.69, course:0.8, spinRate:0.25, underRate:0.15},
+  hard:  {label:"むつかしい",cpuSpeed:1.7,  reach:0.54, fault:0.025,shotDur:0.59, course:1.0, spinRate:0.45, underRate:0.28}
 };
 const SIDE_LINE=1;   // 畳の横の端（長辺の縁）＝サイドライン
 const LINE_MARGIN=0.07;  // 畳の枠（縁）に乗るオンザラインはイン。枠を超えたらアウト
@@ -198,10 +198,10 @@ function canVolley(hitFromX){ return false; }
    ことで、落下直前の横速度も回転方向と同じ符号になる。
    以前の sin ふくらみ式は落下前に直線へ戻るため、右へ曲がった球が
    バウンド直前は左（相手）方向へ進んで見え、バウンドで向きが反転した */
-const SIDE_CURVE_MAX_AMP=0.21;
+const SIDE_CURVE_MAX_AMP=0.27;
 function sideCurveAmp(sideSpin,dz){
-  const cap=Math.min(SIDE_CURVE_MAX_AMP,Math.abs(dz)*0.30);
-  const amp=Math.min(Math.abs(sideSpin||0)*0.27,cap);
+  const cap=Math.min(SIDE_CURVE_MAX_AMP,Math.abs(dz)*0.38);
+  const amp=Math.min(Math.abs(sideSpin||0)*0.34,cap);
   return (sideSpin<0?-1:1)*amp;
 }
 /* 飛翔中の横位置。prog=0で fromX、prog=1で toX（落下地点は不変）。
@@ -221,17 +221,25 @@ function bounceVz(sideSpin,dir,vzScale){
   const mag=Math.min(1,Math.abs(sideSpin||0));
   return dir*0.52*(1-0.38*mag*mag)*(vzScale==null?1:vzScale);
 }
-/* バウンド直後の横速度。横回転が強い球は、遠近投影で画面中央へ
-   寄って見える分（奥へ進むほど画面xが中央へ縮む）を補い、画面上でも
-   そのまま斜め奥／斜め手前へ逃げ続けて見えるようにする。
+/* バウンド直後の横速度。斜めに打った通常ショット（赤）も、飛翔の
+   斜め方向（courseDx/courseDz）をバウンド後にそのまま保つ。以前は
+   courseDx*0.14 だけだったため、斜め58度で飛んだ球がバウンド後は
+   約18度まで奥向きに向き直って見えた。前進成分に対して横成分を
+   82%残すことで、少しだけ角度が緩みながら斜めに跳ね続ける。
+   横回転が強い球は、遠近投影で画面中央へ寄って見える分（奥へ進むほど
+   画面xが中央へ縮む）を補い、画面上でもそのまま斜め奥／斜め手前へ
+   逃げ続けて見えるようにする。
    dir=+1: 相手側へ（z増加）、dir=-1: 自分側へ（z減少） */
-function bounceVx(sideSpin,courseDx,x,z,dir,vzScale,vyScale){
-  let vx=courseDx*0.14*vyScale+sideBounceVx(sideSpin)*vzScale;
+function bounceVx(sideSpin,courseDx,x,z,dir,vzScale,vyScale,courseDz){
+  const vz0=bounceVz(sideSpin,dir,vzScale);
+  const slope=courseDz?Math.max(-2.2,Math.min(2.2,courseDx/Math.max(0.25,Math.abs(courseDz))))
+                      :courseDx/0.75;
+  let vx=slope*Math.abs(vz0)*0.82+sideBounceVx(sideSpin)*vzScale;
   const mag=Math.abs(sideSpin||0);
   if(mag>=0.2){
     const sign=sideSpin<0?-1:1;
     const s=1.12-0.62*Math.max(0,Math.min(1,z));   /* proj の縮尺 */
-    const vz=bounceVz(sideSpin,dir,vzScale);
+    const vz=vz0;
     /* 画面上の横移動率 vx*s-0.62*x*vz が回転方向へ最低限残る vx。
        補正はスピン量に応じて滑らかに効かせ、角度が跳ねないようにする */
     const need=(sign*0.045*vzScale+0.62*x*vz)/s;
@@ -440,11 +448,13 @@ function addPoint(score,winner){
 }
 /* CPUが返せるか。dist:ボール到達点とCPU位置の差 */
 function cpuCanReach(dist,level,under,speed){ return dist<=LEVELS[level].reach*(under?0.95:1)*(1-(speed||0)*0.22); }
-/* CPUのミス確率（追い込まれるほど上がる） */
+/* CPUのミス確率（追い込まれるほど上がる）。ミスが多すぎたため、
+   基礎値（LEVELS.fault）と追い込み・速い球への上乗せを全体に下げた。
+   難易度差は基礎値の比率で維持する */
 function cpuFaultRate(dist,level,under,speed){
   const base=LEVELS[level].fault;
-  const pressure=Math.max(0,dist-0.35)*0.55;
-  return Math.min(0.85,base+pressure+(under?0.06:0)+(speed||0)*0.20);   // アンダースピン・速い球は返しにくい
+  const pressure=Math.max(0,dist-0.35)*0.38;
+  return Math.min(0.70,base+pressure+(under?0.04:0)+(speed||0)*0.12);   // アンダースピン・速い球は返しにくい
 }
 /* ===== オンライン対戦の純粋ロジック =====
    座標はホスト視点（canonical）で送受信する。ゲストは180度回転した視点なので
@@ -853,7 +863,7 @@ function cpuReturn(){
      通常は tz 0.30 までが安全圏で、それより浅く狙うとネットしやすい。
      横回転は 0.38 まで、アンダーはギリギリ 0.42 まで狙える */
   const cpuTz=stretched?(sideSpin?rand(0.26,0.37):rand(0.24,0.34)):rand(0.11,0.22);
-  if(!under&&!sideSpin&&cpuTz>0.30&&Math.random()<(cpuTz-0.30)/0.04*0.8){
+  if(!under&&!sideSpin&&cpuTz>0.30&&Math.random()<(cpuTz-0.30)/0.04*0.45){
     launchShot("cpu",{fault:"net",tx,tz:0.16,peak:0.32,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
     return;
   }
@@ -985,7 +995,7 @@ function update(dt){
     if(b.to){
       if(b.underSpin)intercept=b.to.x+(b.to.x-(b.from?b.from.x:0))*0.18+sideBounceVx(b.sideSpin)*0.35;
       else{
-        const vxEst=bounceVx(b.sideSpin,b.to.x-(b.from?b.from.x:0),b.to.x,b.to.z,1,1,1);
+        const vxEst=bounceVx(b.sideSpin,b.to.x-(b.from?b.from.x:0),b.to.x,b.to.z,1,1,1,b.to.z-(b.from?b.from.z:0.1));
         const vzEst=Math.max(0.1,Math.abs(bounceVz(b.sideSpin,1,1)));
         const tEst=clamp(Math.max(0.16,(0.87-b.to.z)/vzEst),0.16,0.95);
         intercept=b.to.x+vxEst*tEst;
@@ -1050,7 +1060,7 @@ function update(dt){
            中央へ寄って見える分も補うので、画面上でも斜め奥へ逃げ続ける。
            横跳ね成分はvzと同じ尺度で縮めるので、オンラインでも逃げる
            角度・量がオフラインと一致する（受信側も sideSpin から再現可能） */
-        b.vz=bounceVz(b.sideSpin,dir,vzScale);b.vx=bounceVx(b.sideSpin,b.to.x-b.from.x,b.x,b.z,dir,vzScale,vyScale);b.vy=1.28*vyScale;
+        b.vz=bounceVz(b.sideSpin,dir,vzScale);b.vx=bounceVx(b.sideSpin,b.to.x-b.from.x,b.x,b.z,dir,vzScale,vyScale,b.to.z-b.from.z);b.vy=1.28*vyScale;
       }
     }
     return;

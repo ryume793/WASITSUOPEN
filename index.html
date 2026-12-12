@@ -160,7 +160,8 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>暖簾の上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥の枠を超える位置だとアウト、横の枠を超えてもアウト（<b>枠に乗るオンザラインはイン</b>です）。<br>
   ・フリックの<b>角度と離す位置の左右</b>でコースを打ち分けます（斜めに払うほど横のコース）<br>
   ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
-  ・直線ではなく弧を描いて払うと<b>横回転</b>がかかります。<b>「（」の形</b>（左にふくらむ弧）で払うと球は<b>右に曲がりながら</b>飛んで、バウンド後も<b>右奥へ</b>跳ねます。<b>「）」の形</b>（右にふくらむ弧）なら<b>左曲がり</b>でバウンド後も<b>左奥へ</b>。弧を大きくふくらませるほど強く曲がります<br>
+  ・直線ではなく弧を描いて払うと<b>横回転</b>がかかります。<b>「（」の形</b>（左にふくらむ弧）で払うと球は<b>右に曲がりながら</b>飛んで、バウンド後も<b>右奥へ</b>跳ねます。<b>「）」の形</b>（右にふくらむ弧）なら<b>左曲がり</b>でバウンド後も<b>左奥へ</b>。弧を大きくふくらませるほど強く曲がります。横回転の球は<b>少し遅くなります</b>（アンダースピンよりは少し速い程度）<br>
+  ・<b>浅く狙うなら回転を</b>。普通のまっすぐな球でコート手前を狙うと弾道が低く<b>ネットしやすく</b>、横回転ならもう少し手前まで、アンダースピンならギリギリ手前まで狙えます<br>
   ・飛んできたボールを<b>上から下へフリック</b>すると<b>アンダースピン</b>（ドロップショット）。<b>フリックを始めた地点が落下地点</b>なので、相手コートの狙いたい場所から下へ払ってください。バウンド直後のライジングで打っても<b>必ず暖簾を越えてコート内に落ちます</b>。落ちた後は<b>少し跳ねてから低く滑って</b>横へ変化します。相手もかけてきます。赤と黄色のツートンボールで回転の向きが見えます<br>
   ・ライジングの瞬間に打てると PERFECT！
   <h3>バウンドしてから打とう</h3>
@@ -197,10 +198,10 @@ function canVolley(hitFromX){ return false; }
    ことで、落下直前の横速度も回転方向と同じ符号になる。
    以前の sin ふくらみ式は落下前に直線へ戻るため、右へ曲がった球が
    バウンド直前は左（相手）方向へ進んで見え、バウンドで向きが反転した */
-const SIDE_CURVE_MAX_AMP=0.16;
+const SIDE_CURVE_MAX_AMP=0.21;
 function sideCurveAmp(sideSpin,dz){
-  const cap=Math.min(SIDE_CURVE_MAX_AMP,Math.abs(dz)*0.18);
-  const amp=Math.min(Math.abs(sideSpin||0)*0.20,cap);
+  const cap=Math.min(SIDE_CURVE_MAX_AMP,Math.abs(dz)*0.30);
+  const amp=Math.min(Math.abs(sideSpin||0)*0.27,cap);
   return (sideSpin<0?-1:1)*amp;
 }
 /* 飛翔中の横位置。prog=0で fromX、prog=1で toX（落下地点は不変）。
@@ -331,6 +332,25 @@ function trajectoryWarpK(netFrac,netTime){
   }
   return (lo+hi)/2;
 }
+/* 横回転の効き具合 0〜1。弱い弧（|spin|<0.15）は通常ショット扱い、
+   紫軌道になる頃（0.35）で約0.4、強い弧（0.65以上）で最大 */
+function spinFactor(sideSpin){
+  return Math.max(0,Math.min(1,(Math.abs(sideSpin||0)-0.15)/0.5));
+}
+/* 狙える浅さの階層（Umedaの気づき）:
+   通常ショットは弾道がまっすぐなので、コート手前（浅い tz）を狙うと
+   暖簾に引っかかりやすい。横回転は弧を描く分、もう少し手前まで
+   狙える。アンダースピンはギリギリ手前まで狙える（judgeShot側で保証）。
+   tz=落下地点の深さ（相手コート 0.5=暖簾際〜1.0=奥）。
+   安全圏: 通常 tz>=0.70 / 強い横回転 tz>=0.62。それより浅いと
+   ネット確率が上がり、通常 tz<=0.62・横回転 tz<=0.56 で必ずネット */
+function shallowNetProb(tz,sideSpin){
+  const f=spinFactor(sideSpin);
+  const safe=0.70-0.08*f, hard=0.62-0.06*f;
+  if(tz>=safe)return 0;
+  if(tz<=hard)return 1;
+  return (safe-tz)/(safe-hard)*0.85;
+}
 /* フリック→ショット判定。
    opts:{releaseY:指を離した画面y, aimX/aimY:下スワイプ開始地点の画面座標,
          velocity:フリック速度(画面高さ/秒),
@@ -371,6 +391,14 @@ function judgeShot(dx,baseX,under,opts){
       reason=fault==="out"?"低い打点で力みすぎてアウト":"打点が低い！ネット";
     }
   }
+  /* 浅く狙うほどネットしやすい（横回転はもう少し手前まで狙える）。
+     アンダースピンは上の分岐で必ず越えるのでここには来ない */
+  const sideSpin=opts.sideSpin||0;
+  if(!fault){
+    const netProb=shallowNetProb(tz,sideSpin);
+    const netRoll=opts.netRoll==null?roll:opts.netRoll;
+    if(netRoll<netProb){fault="net";reason="浅く狙いすぎてネット";}
+  }
   /* オンザライン（畳の枠に乗る球）はイン。枠を超えたらアウト */
   if(fault==="out"&&tz<=1.0+LINE_MARGIN&&Math.abs(tx)<=SIDE_LINE+LINE_MARGIN)fault=null;
   if(!fault&&tz>1.0+LINE_MARGIN){fault="out";reason="深すぎてアウト";}
@@ -378,9 +406,16 @@ function judgeShot(dx,baseX,under,opts){
   /* アウトでも落下地点は畳の少し外まで（画面の端までぶっ飛ばない） */
   tx=Math.max(-OUT_MAX_X,Math.min(OUT_MAX_X,tx));
   tz=Math.min(tz,OUT_MAX_Z);
-  const peak=0.88-speed*0.30+rd.depth*0.10;              // 速い球は低く鋭く、遅い球は山なり
-  const dur=0.84-speed*0.42;                             // 速く払うほど球速アップ
-  return {fault,reason,tx,tz,peak,dur,depth:rd.depth,speed,underSpin:false,risk};
+  /* 球速の階層: 通常が最速、横回転はアンダースピンより少し速い程度、
+     アンダーが最遅。横回転が強いほど飛行時間をアンダー寄りへ寄せる
+     （アンダー dur=1.08-speed*0.14 に対し横回転は 0.92-speed*0.10） */
+  const f=spinFactor(sideSpin);
+  const shallow=Math.max(0,Math.min(1,(0.78-tz)/0.24));
+  /* 浅い通常ショットは弾道が低くまっすぐ（暖簾すれすれ）、横回転は弧を描く */
+  const peak=0.88-speed*0.30+rd.depth*0.10-0.18*shallow*(1-0.6*f);
+  const dur=(0.84-speed*0.42)*(1-f)+(0.92-speed*0.10)*f;
+  const effSpeed=speed*(1-0.35*f);                       // 横回転の球は遅い分だけ返しやすい
+  return {fault,reason,tx,tz,peak,dur,depth:rd.depth,speed:effSpeed,sideSpin,underSpin:false,risk};
 }
 /* ライジング判定。dt:バウンドしてからの秒数。直後がPERFECT */
 function judgeRising(dt){
@@ -441,7 +476,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -642,6 +677,8 @@ const HINTS=[
   "💡 逆回転は下スワイプの開始地点が落下地点",
   "💡 「（」で右曲がり、「）」で左曲がり。着地でカクッと外へ逃げる",
   "💡 深く狙うと相手を下げられる。浅い球にはドロップが効く",
+  "💡 浅く狙うなら回転を。まっすぐな球は手前でネットしやすい",
+  "💡 横回転は遅いけど曲がる。アンダーは一番浅く狙える",
   "💡 速く払うほど速い球。ただし低い打点ではミスが増える",
   "💡 畳の枠に乗るオンザラインはイン",
   "💡 バウンド前のフリックは構え。慌てずバウンドを待とう",
@@ -751,9 +788,12 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
     b.apexT=0.5;   /* 暖簾を越えない横アウト等は中間で頂点 */
   }
   b.netT=b.apexT;
+  /* 浅い通常ショットは暖簾すれすれの低い弾道、横回転・アンダーは弧を描く */
+  const shallowF=clamp((0.28-Math.abs(shot.tz-0.5))/0.28,0,1);
+  const minApex=0.63-0.07*shallowF*(1-0.5*spinFactor(b.sideSpin));
   b.apexY=shot.fault==="net"?0.36
     :b.underSpin?clamp(0.62+(shot.depth==null?0.35:shot.depth)*0.22,0.62,0.84)
-    :clamp(0.63+(shot.peak-0.6)*0.38,0.63,0.86);
+    :clamp(0.63+(shot.peak-0.6)*0.38,minApex,0.86);
   b.x=fromX;b.z=fromZ;b.y=fromY;
   if(hitter==="cpu")G.cpuSwing=1;else G.racketSwing=1;
   seHit(b.speed,b.underSpin);
@@ -771,13 +811,16 @@ function cpuServe(){
   const fault=Math.random()<lv.fault*0.7;
   const tx=rand(-0.7,0.7)*lv.course;
   const under=!fault&&Math.random()<lv.underRate;
+  const serveSpin=!fault&&!under&&Math.random()<lv.spinRate?rand(0.4,0.9)*(Math.random()<0.5?-1:1):0;
   const shot=fault
     ?{fault:Math.random()<0.6?"net":"out",tx,tz:0.16,peak:0.34,dur:0.72}
     :under
-    ?{fault:null,tx,tz:rand(0.20,0.30),peak:rand(0.82,0.96),dur:lv.shotDur+0.34,underSpin:true,speed:0.25}
-    :{fault:null,tx,tz:rand(0.12,0.24),peak:rand(0.62,0.84),dur:lv.shotDur+rand(-0.08,0.08),speed:rand(0.35,0.8),
-      sideSpin:Math.random()<lv.spinRate?rand(0.4,0.9)*(Math.random()<0.5?-1:1):0};
-  if(G.mode==="rally"){shot.fault=null;shot.dur=Math.max(0.48,0.78-G.rally*0.010)+(shot.underSpin?0.18:0);}
+    ?{fault:null,tx,tz:rand(0.28,0.40),peak:rand(0.82,0.96),dur:lv.shotDur+0.34,underSpin:true,speed:0.25}
+    :{fault:null,tx,tz:rand(0.12,0.24),peak:rand(0.62,0.84),
+      /* 球速の階層: 横回転はアンダーより少し速い程度まで落とす */
+      dur:serveSpin?lv.shotDur+0.22:lv.shotDur+rand(-0.08,0.08),speed:rand(0.35,0.8),
+      sideSpin:serveSpin};
+  if(G.mode==="rally"){shot.fault=null;shot.dur=Math.max(0.48,0.78-G.rally*0.010)+(shot.underSpin?0.18:shot.sideSpin?0.10:0);}
   seShot(shot,shot.sideSpin);
   launchShot("cpu",shot,G.cpuX,0.97,0.38);
 }
@@ -806,10 +849,20 @@ function cpuReturn(){
      余裕がある時は深く、時々速い球も混ぜる */
   const stretched=dist>0.55||(G.ball.to&&G.ball.to.z>0.90);
   const cpuSpeed=clamp(rand(0.3,0.75)+(Math.random()<0.22?0.3:0),0,1);
-  const cpuTz=stretched?rand(0.26,0.37):rand(0.11,0.22);
+  /* 狙える浅さの階層（CPU視点では tz が大きいほど手前）:
+     通常は tz 0.30 までが安全圏で、それより浅く狙うとネットしやすい。
+     横回転は 0.38 まで、アンダーはギリギリ 0.42 まで狙える */
+  const cpuTz=stretched?(sideSpin?rand(0.26,0.37):rand(0.24,0.34)):rand(0.11,0.22);
+  if(!under&&!sideSpin&&cpuTz>0.30&&Math.random()<(cpuTz-0.30)/0.04*0.8){
+    launchShot("cpu",{fault:"net",tx,tz:0.16,peak:0.32,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
+    return;
+  }
   launchShot("cpu",under
-    ?{fault:null,tx,tz:rand(0.22,0.32),peak:rand(0.80,0.95),dur:speedUp+0.34,underSpin:true,speed:0.25}
-    :{fault:null,tx,tz:cpuTz,peak:0.86-cpuSpeed*0.28,dur:speedUp*(1.08-cpuSpeed*0.30),sideSpin,speed:cpuSpeed},
+    ?{fault:null,tx,tz:rand(0.28,0.40),peak:rand(0.80,0.95),dur:speedUp+0.34,underSpin:true,speed:0.25}
+    :{fault:null,tx,tz:cpuTz,peak:0.86-cpuSpeed*0.28,
+      /* 球速の階層: 横回転はアンダー（+0.34）より少し速い程度 */
+      dur:sideSpin?speedUp+0.22:speedUp*(1.08-cpuSpeed*0.30),sideSpin,
+      speed:sideSpin?cpuSpeed*0.65:cpuSpeed},
     G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
 }
 const FAULT_MSG={
@@ -1142,7 +1195,8 @@ function tryFlick(p,isRelease){
   if(!isServe&&!incoming)return;
   if(b.fault)return;   /* CPUフォルト球は打てない。そのままCPU失点で確定する */
   const opts={releaseY:p.y,aimY:fi.aimY,aimX:fi.start.x,releaseX:p.x,velocity:fi.velocity,
-              contactY:isServe?0.42:b.y,riskRoll:Math.random()};
+              contactY:isServe?0.42:b.y,riskRoll:Math.random(),netRoll:Math.random(),
+              sideSpin:fi.sideSpin};
   if(isServe){
     lastFlickAt=now;pointer.spent=true;
     const shot=judgeShot(fi.course*0.75,0.1,fi.under,opts);

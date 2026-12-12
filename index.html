@@ -42,6 +42,12 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;padding:10px 4px;border-radius:12px;border:2px solid #b5793a;background:#fff;font-weight:800;font-size:14px;color:#7a4a12;cursor:pointer}
 .seg button.sel{background:#e8a33d;color:#fff;border-color:#8a5a28}
+#roomCodeInput{flex:1;padding:12px;border-radius:12px;border:2px solid #b5793a;font-size:20px;font-weight:900;text-align:center;letter-spacing:6px;color:#7a4a12;min-width:0}
+#joinRoomBtn{padding:12px 22px;border-radius:12px;border:none;background:linear-gradient(180deg,#ffb74d,#f08c1e);color:#fff;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #a85f0e}
+#onlineStatus{margin-top:10px;font-size:13.5px;font-weight:800;color:#2e7d32;line-height:1.6;min-height:20px}
+#onlineBanner{display:none;position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);z-index:45;background:rgba(255,248,231,.97);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:18px 22px;font-size:18px;font-weight:900;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:88%}
+#onlineBanner.on{display:block}
+#onlineBanner button{margin-top:12px;padding:10px 26px;border:none;border-radius:12px;background:linear-gradient(180deg,#ffb74d,#f08c1e);color:#fff;font-size:16px;font-weight:900;cursor:pointer}
 .bigbtn{width:100%;max-width:420px;margin-top:14px;padding:16px;border:none;border-radius:16px;background:linear-gradient(180deg,#ffb74d,#f08c1e);color:#fff;font-size:20px;font-weight:900;cursor:pointer;box-shadow:0 5px 0 #a85f0e}
 .bigbtn:active{transform:translateY(3px);box-shadow:0 2px 0 #a85f0e}
 .bigbtn.green{background:linear-gradient(180deg,#81c784,#43a047);box-shadow:0 5px 0 #2e7d32}
@@ -88,6 +94,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <div id="timing"></div>
 <div id="hintBar" style="display:none">ネットより上で指を離そう！離す位置＝落下地点。速く払うと速い球（赤い軌道）、下へ払うと変化するアンダースピン（青い軌道）</div>
 <div id="volleyBadge">ボレーOK！</div>
+<div id="onlineBanner"><div id="onlineBannerText"></div><button id="onlineTitleBtn" style="display:none">タイトルへ</button></div>
 
 <!-- ===== start (tap to unlock audio) ===== -->
 <div id="startScreen" class="on">
@@ -113,6 +120,17 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
     <h3>🔥 ラリーチャレンジ</h3>
     <div style="font-size:13px;font-weight:700">何回続けられる？だんだん速くなるよ。<span id="bestLabel"></span></div>
     <button class="bigbtn green" id="rallyBtn">▶ チャレンジスタート</button>
+  </div>
+  <div class="card">
+    <h3>🌐 オンライン対戦（7点先取）</h3>
+    <div style="font-size:13px;font-weight:700;line-height:1.6">部屋を作って3桁コードを相手に伝えるか、コードを入れて入ろう。通信の遅れを吸収するため、球はゆっくりめです。</div>
+    <button class="bigbtn green" id="createRoomBtn">部屋を作る</button>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <input id="roomCodeInput" inputmode="numeric" maxlength="3" placeholder="コード">
+      <button id="joinRoomBtn">入る</button>
+    </div>
+    <div id="onlineStatus"></div>
+    <button class="subbtn" id="copyInviteBtn" style="display:none">🔗 招待リンクをコピー</button>
   </div>
   <button class="subbtn" id="rulesBtn">📘 遊び方</button>
   <div class="footer">
@@ -153,7 +171,8 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   ショットの種類は打球音と軌道の色で分かります（速い球＝赤、横回転＝紫、アンダースピン＝青）。相手も同じミスをします。
   <h3>モード</h3>
   ・<b>CPU対戦</b>：7点先取（6-6からは2点差）。サーブは交互です<br>
-  ・<b>ラリーチャレンジ</b>：何回続けられるか。だんだん速くなります
+  ・<b>ラリーチャレンジ</b>：何回続けられるか。だんだん速くなります<br>
+  ・<b>オンライン対戦</b>：3桁コードの部屋で友達と対戦。通信の遅れを吸収するため球はゆっくりめです
   <button class="bigbtn" id="rulesCloseBtn">閉じる</button>
 </div></div>
 </div>
@@ -299,8 +318,28 @@ function cpuFaultRate(dist,level,under,speed){
   const pressure=Math.max(0,dist-0.35)*0.55;
   return Math.min(0.85,base+pressure+(under?0.06:0)+(speed||0)*0.20);   // アンダースピン・速い球は返しにくい
 }
+/* ===== オンライン対戦の純粋ロジック =====
+   座標はホスト視点（canonical）で送受信する。ゲストは180度回転した視点なので
+   x→-x、z→1-z に変換する（変換は自分自身が逆変換）。 */
+const ONLINE_DUR=1.5;   /* オンラインは球をゆっくりにして通信遅延を吸収する */
+function roomCode(r){ return 100+Math.floor((r==null?Math.random():r)*900); }
+function mirrorXZ(x,z){ return {x:-x,z:1-z}; }
+function convertShot(shot,from,role){
+  if(role!=="guest")return {shot:Object.assign({},shot),from:Object.assign({},from)};
+  const f=mirrorXZ(from.x,from.z);
+  return {shot:Object.assign({},shot,{tx:-shot.tx,tz:1-shot.tz,sideSpin:-(shot.sideSpin||0)}),
+          from:{x:f.x,z:f.z,y:from.y}};
+}
+function canonScore(score,role){
+  return role==="guest"?{host:score.cpu,guest:score.player}:{host:score.player,guest:score.cpu};
+}
+function localScore(cs,role){
+  return role==="guest"?{player:cs.guest,cpu:cs.host}:{player:cs.host,cpu:cs.guest};
+}
+function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
+function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate};
+  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -451,13 +490,19 @@ $("copyCodeBtn").onclick=async()=>{
 
 /* ================= 状態 ================= */
 let G=null;
+let NET=null;   /* オンライン対戦の接続状態 */
+const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
 const NET_Y=0.42;
 function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,volleyOk:false,bouncedAt:-9};}
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
-     server:"player",ball:newBall(),cpuX:0,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
+     server:mode==="online"?(NET&&NET.role==="host"?"player":"cpu"):"player",
+     ball:newBall(),cpuX:0,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
      racketX:0.5,racketY:0.82,racketSwing:0,particles:[],cheerAt:0,
-     pointTimer:0,serveWait:0,time:0,shake:0,norenSwing:0,norenHitX:0};
+     pointTimer:0,serveWait:0,time:0,shake:0,norenSwing:0,norenHitX:0,
+     oppTargetX:0,awaitPoint:false,claimWait:0};
+  hideOnlineBanner();
   pointer.down=false;pointer.spent=false;pointer.path=[];lastFlickAt=-1000;
   $("titleScreen").classList.remove("on");
   $("resultScreen").classList.remove("on");
@@ -470,10 +515,10 @@ function kanjiNum(n){n=Math.max(0,Math.round(n));if(n<10)return KANJI[n];
   if(n<20)return "十"+(n%10?KANJI[n%10]:"");return Math.floor(n/10)+"十"+(n%10?KANJI[n%10]:"");}
 function updateHUD(){
   if(!G)return;
-  if(G.mode==="match"){
+  if(G.mode==="match"||G.mode==="online"){
     $("scoreLeftLabel").textContent="あなた";$("scoreLeftPts").textContent=kanjiNum(G.score.player);
     $("scoreRightLabel").textContent="あいて";$("scoreRightPts").textContent=kanjiNum(G.score.cpu);
-    $("scoreSub").textContent="7点先取"+(G.server==="player"?"・あなたのサーブ":"・CPUのサーブ");
+    $("scoreSub").textContent="7点先取"+(G.server==="player"?"・あなたのサーブ":(G.mode==="online"?"・あいてのサーブ":"・CPUのサーブ"));
   }else{
     const best=+(store.get("wasitsuBest")||0);
     $("scoreLeftLabel").textContent="らりー";$("scoreLeftPts").textContent=kanjiNum(G.rally);
@@ -501,6 +546,8 @@ function beginPoint(){
     G.server="cpu";G.serveWait=0.7;
     G.ball.x=0;G.ball.z=0.96;G.ball.y=0.35;
     showMsg("ラリーチャレンジ！<small>何回続けられるかな</small>",1100);
+  }else if(G.mode==="online"&&G.server==="cpu"){
+    G.ball.mode="oppHold";G.ball.x=G.cpuX;G.ball.z=0.96;G.ball.y=0.35;
   }else if(G.server==="player"){
     G.ball.mode="serveHold";G.ball.x=0.22;G.ball.z=0.05;G.ball.y=0.38;
     showMsg("あなたのサーブ<small>フリックで打とう</small>",1100);
@@ -520,6 +567,7 @@ function rallyCheer(){
 /* ================= ショット実行 ================= */
 function launchShot(hitter,shot,fromX,fromZ,fromY){
   const b=G.ball;
+  if(G.mode==="online"&&hitter==="player"&&!shot._durScaled)shot.dur*=ONLINE_DUR;  /* 余裕ある速度 */
   b.hitter=hitter;b.fault=shot.fault;b.cpuTried=false;b.t=0;b.mode="fly";b.spin=rand(-6,6);
   b.sideSpin=shot.sideSpin||0;b.underSpin=!!shot.underSpin;b.trail=[];b.speed=shot.speed||0.35;b.faultReason=shot.reason||null;
   /* 軌道の色でショットが分かる: 速い球=赤、横回転=紫、アンダースピン=青、通常=白 */
@@ -550,6 +598,14 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   b.x=fromX;b.z=fromZ;b.y=fromY;
   if(hitter==="cpu")G.cpuSwing=1;else G.racketSwing=1;
   seHit(b.speed,b.underSpin);
+  if(G.mode==="online"&&hitter==="player"&&NET){
+    const c=convertShot(shot,{x:fromX,z:fromZ,y:fromY},NET.role);
+    netSend("shot",{seq:++NET.seq,pointId:NET.pointId,
+      shot:{fault:shot.fault,reason:shot.reason||null,tx:c.shot.tx,tz:c.shot.tz,
+            peak:shot.peak,dur:shot.dur,speed:shot.speed||0.35,
+            sideSpin:c.shot.sideSpin||0,underSpin:!!shot.underSpin},
+      from:c.from,changeDir:NET.role==="guest"?-b.changeDir:b.changeDir,spin:b.spin});
+  }
 }
 function cpuServe(){
   const lv=LEVELS[G.level];
@@ -598,7 +654,23 @@ const FAULT_MSG={
   out:["アウト！","畳の端を越えた…"]
 };
 function endPoint(winner,reason){
-  const b=G.ball;if(b.mode!=="drop")b.mode="dead";setVolleyBadge(false);  /* ネット球は落ち切るまで動かす */
+  const b=G.ball;
+  if(G.mode==="online"&&NET){
+    if(G.pointTimer>0||G.phase!=="play")return;   /* 確定済みポイントの二重処理防止 */
+    if(NET.role==="guest"){
+      /* 得点確定はホスト。自分側のミスはホストへ申告する */
+      if(G.awaitPoint)return;
+      G.awaitPoint=true;setVolleyBadge(false);
+      if(b.mode!=="drop")b.mode="dead";
+      seCheer(winner==="player"?0.4:0.2);
+      if(winner==="cpu")netSend("claim",{pointId:NET.pointId});
+      showOnlineBanner("判定を待っています…",false);
+      return;
+    }
+    if(NET.finalizedPointId===NET.pointId)return;   /* 二重確定防止 */
+    NET.finalizedPointId=NET.pointId;
+  }
+  if(b.mode!=="drop")b.mode="dead";setVolleyBadge(false);  /* ネット球は落ち切るまで動かす */
   /* ポイント後の歓声: ラリーが長いほど盛り上がる */
   const cheerK=Math.min(1,0.25+G.rally*0.055);
   seCheer(winner==="player"||G.mode==="rally"?cheerK:cheerK*0.45);
@@ -615,6 +687,12 @@ function endPoint(winner,reason){
   sePoint(winner==="player");
   G.cpuFace=winner==="player"?"sad":"happy";
   const r=addPoint(G.score,winner);G.score=r.score;updateHUD();
+  if(G.mode==="online"&&NET&&NET.role==="host"){
+    netSend("point",{pointId:NET.pointId,nextPointId:NET.pointId+1,
+      score:canonScore(G.score,"host"),over:r.over,
+      winner:r.over?canonSide(r.winner,"host"):null,
+      server:r.over?null:canonSide(G.server==="player"?"cpu":"player","host")});
+  }
   if(r.over){
     G.phase="over";fanfare(r.winner==="player");seCheer(1);
     $("resultTitle").textContent=r.winner==="player"?"🏆 優勝！":"😢 負け…";
@@ -624,6 +702,7 @@ function endPoint(winner,reason){
     return;
   }
   G.server=G.server==="player"?"cpu":"player";
+  if(G.mode==="online"&&NET)NET.pointId++;
   G.pointTimer=1.5;
 }
 function faultPoint(hitter,fault){
@@ -645,7 +724,20 @@ function update(dt){
   if(G.cpuSwing>0)G.cpuSwing=Math.max(0,G.cpuSwing-dt*3.2);
   if(G.racketSwing>0)G.racketSwing=Math.max(0,G.racketSwing-dt*3.5);
   G.particles=G.particles.filter(p=>{p.life-=dt;p.x+=p.vx*dt;p.z+=p.vz*dt;p.y+=p.vy*dt;p.vy-=2.2*dt;if(p.y<0)p.y=0;return p.life>0;});
+  if(G.mode==="online"&&NET&&NET.pendingPoint){
+    const pp=NET.pendingPoint;
+    if(G.ball.mode==="drop"||G.ball.mode==="dead"||G.time-pp.at>1.4){NET.pendingPoint=null;applyPointMsg(pp.msg);}
+  }
   if(G.phase!=="play")return;
+  if(G.mode==="online"&&G.claimWait&&G.time-G.claimWait>2.5){
+    /* 相手からの申告が来ない（切断等）場合はホストが確定する */
+    G.claimWait=0;endPoint("player","ウィナー！");return;
+  }
+  if(G.mode==="online"&&NET&&NET.joined&&G.time-(NET.lastPosAt||0)>0.12){
+    NET.lastPosAt=G.time;
+    const selfX=clamp((G.racketX-0.5)*2.2,-1.32,1.32);
+    netSend("pos",{x:NET.role==="guest"?-selfX:selfX});
+  }
   if(G.pointTimer>0){
     G.pointTimer-=dt;
     const db=G.ball;   /* ポイント間もネット球の落下だけは続ける */
@@ -664,9 +756,11 @@ function update(dt){
     cpuTarget=b.underSpin?clamp(intercept,-1.1,1.1)   // アンダースピンは浅い球に前に詰める（それでも届きにくい）
       :clamp(intercept+Math.sign(intercept)*Math.max(0,Math.abs(intercept)-0.68)*0.55,-1.32,1.32);
   }
-  const spd=lv.cpuSpeed*(G.mode==="rally"?1.7:1);
+  if(G.mode==="online")cpuTarget=G.oppTargetX||0;
+  const spd=G.mode==="online"?2.4:lv.cpuSpeed*(G.mode==="rally"?1.7:1);
   G.cpuX+=clamp(cpuTarget-G.cpuX,-spd*dt,spd*dt);
   G.cpuStep+=Math.abs(G.cpuX-G.cpuPrevX)*9+dt*1.6;G.cpuPrevX=G.cpuX;
+  if(b.mode==="oppHold"){b.x=G.cpuX;b.z=0.96;b.y=0.32+Math.abs(Math.sin(G.time*6))*0.08;b.rotX+=dt*2;return;}
   if(b.mode==="serveHold"){b.y=0.34+Math.abs(Math.sin(G.time*5))*0.10;b.x=0.22;b.rotX+=dt*2;b.rotY+=dt*1.2;return;}
   if(G.serveWait>0){G.serveWait-=dt;b.x=G.cpuX;b.y=0.32+Math.abs(Math.sin(G.time*6))*0.08;if(G.serveWait<=0)cpuServe();return;}
   if(b.mode==="fly"){
@@ -688,12 +782,13 @@ function update(dt){
       b.mode="bounce";b.y=0;b.bouncedAt=G.time;seBounce();
       spawnParticles(b.x,b.z,0.03,"#d9c9a3",6);
       const dir=b.hitter==="player"?1:-1;
+      const vzScale=G.mode==="online"?0.78:1;   /* オンラインはバウンド後も余裕を */
       if(b.underSpin){
         /* アンダースピンは少しバウンドして、低く滑りながら横へ変化する（返球可能） */
-        b.vz=dir*0.44;b.vx=(b.to.x-b.from.x)*0.10+b.changeDir*0.38;b.vy=1.08;
+        b.vz=dir*0.44*vzScale;b.vx=(b.to.x-b.from.x)*0.10+b.changeDir*0.38;b.vy=1.08;
       }else{
         /* 横回転はバウンド後に横へ跳ねる */
-        b.vz=dir*0.52;b.vx=(b.to.x-b.from.x)*0.14+b.sideSpin*0.55;b.vy=1.28;
+        b.vz=dir*0.52*vzScale;b.vx=(b.to.x-b.from.x)*0.14+b.sideSpin*0.55;b.vy=1.28;
       }
     }
     return;
@@ -707,7 +802,7 @@ function update(dt){
       else{b.vy=Math.abs(b.vy)*0.45;b.vz*=0.92;}}
     if(b.mode==="drop")return;
     /* CPU返球判定 */
-    if(b.hitter==="player"&&!b.cpuTried&&b.z>0.87){
+    if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&b.z>0.87){
       b.cpuTried=true;
       const dist=Math.abs(b.x-G.cpuX);
       if(G.mode==="rally"||cpuCanReach(dist,G.level,b.underSpin,b.speed)){
@@ -717,13 +812,21 @@ function update(dt){
     }
     /* 球が止まってしまったら打った側のポイント（進行停止防止） */
     if(b.mode==="bounce"&&G.time-b.bouncedAt>2.4&&Math.abs(b.vz)<0.08&&b.y<=0.01){
-      showMsg("ウィナー！🎾",1100);endPoint(b.hitter,"ウィナー！");return;
+      if(G.mode==="online"&&NET&&NET.role==="host"&&b.hitter==="player"){
+        if(!G.claimWait)G.claimWait=G.time;   /* ゲスト側の申告を待つ */
+      }else{showMsg("ウィナー！🎾",1100);endPoint(b.hitter,"ウィナー！");}
+      return;
     }
     /* 抜けた判定 */
     if(b.hitter==="player"&&b.z>1.16){
-      showMsg("ウィナー！🎾<small>相手が届かなかった</small>",1200);
-      spawnParticles(b.x,1.0,0.5,"#ffd54f",16);
-      endPoint("player","ウィナー！");
+      if(G.mode==="online"&&NET&&NET.role==="host"){
+        /* ゲストの画面ではまだ打てるかもしれないので申告を待つ */
+        if(!G.claimWait){G.claimWait=G.time;spawnParticles(b.x,1.0,0.5,"#ffd54f",16);}
+      }else{
+        showMsg("ウィナー！🎾<small>相手が届かなかった</small>",1200);
+        spawnParticles(b.x,1.0,0.5,"#ffd54f",16);
+        endPoint("player","ウィナー！");
+      }
     }else if(b.hitter==="cpu"&&b.z<-0.14){
       if(G.mode==="rally"){showMsg("届かなかった…",1200);endPoint("cpu","届かなかった…");}
       else{showMsg("抜かれた！",1100);endPoint("cpu");}
@@ -1406,6 +1509,216 @@ function loop(ts){
   update(dt);draw();
   requestAnimationFrame(loop);
 }
+
+/* ================= オンライン対戦（Supabase Realtime broadcast） =================
+   打球パラメータを送り、両クライアントで同じ軌道を再現する。
+   得点確定はホスト。ゲスト側のミスはゲストが申告してからホストが確定する
+   （通信遅延でゲストの画面ではまだ打てる球を、ホストが先にウィナーにしないため）。 */
+function setOnlineStatus(t){ $("onlineStatus").textContent=t||""; }
+function showOnlineBanner(t,withTitleBtn){
+  $("onlineBannerText").textContent=t;
+  $("onlineTitleBtn").style.display=withTitleBtn?"inline-block":"none";
+  $("onlineBanner").classList.add("on");
+}
+function hideOnlineBanner(){ $("onlineBanner").classList.remove("on"); }
+function netSend(event,payload){
+  if(!NET||!NET.ws||NET.ws.readyState!==1)return;
+  try{NET.ws.send(JSON.stringify({topic:NET.topic,event:"broadcast",
+    payload:{type:"broadcast",event:event,payload:payload},ref:String(++NET.ref)}));}catch(e){}
+}
+function netRaw(event,payload){
+  if(!NET||!NET.ws||NET.ws.readyState!==1)return;
+  try{NET.ws.send(JSON.stringify({topic:NET.topic,event:event,payload:payload,ref:String(++NET.ref)}));}catch(e){}
+}
+function netDisconnect(){
+  if(!NET)return;
+  NET.intentional=true;
+  if(NET.heartbeat)clearInterval(NET.heartbeat);
+  try{if(NET.ws)NET.ws.close();}catch(e){}
+  NET=null;hideOnlineBanner();
+}
+function netConnect(code,role){
+  netDisconnect();
+  NET={code:code,role:role,topic:"realtime:wasitsu-"+code,ws:null,ref:0,seq:0,lastSeq:0,
+       pointId:1,finalizedPointId:0,peers:{},joined:false,started:false,intentional:false,
+       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,
+       clientId:"c"+Math.random().toString(36).slice(2,10)};
+  netOpenSocket();
+}
+function netOpenSocket(){
+  const ws=new WebSocket("wss://"+SB_URL.replace("https://","")+"/realtime/v1/websocket?apikey="+SB_KEY+"&vsn=1.0.0");
+  NET.ws=ws;
+  ws.onopen=()=>{
+    NET.helloSent=false;
+    netRaw("phx_join",{config:{broadcast:{self:false,ack:false},
+      presence:{key:NET.clientId},private:false}});
+  };
+  ws.onmessage=e=>{
+    let m;try{m=JSON.parse(e.data);}catch(_){return;}
+    if(m.event==="phx_reply"&&m.payload&&m.payload.status==="ok"&&!NET.joined){
+      NET.joined=true;NET.reconnects=0;
+      netRaw("presence",{type:"presence",event:"track",
+        payload:{role:NET.role,clientId:NET.clientId}});
+      if(NET.heartbeat)clearInterval(NET.heartbeat);
+      NET.heartbeat=setInterval(()=>{
+        if(NET&&NET.ws&&NET.ws.readyState===1)
+          try{NET.ws.send(JSON.stringify({topic:"phoenix",event:"heartbeat",payload:{},ref:String(++NET.ref)}));}catch(_){}
+      },25000);
+      if(NET.role==="guest"&&!NET.helloSent){NET.helloSent=true;netSend("hello",{});}
+      netEvaluatePeers();
+    }else if(m.event==="presence_state"){
+      NET.peers={};
+      Object.keys(m.payload||{}).forEach(k=>{
+        const meta=(m.payload[k].metas||[])[0];
+        if(meta&&k!==NET.clientId)NET.peers[k]=meta;
+      });
+      netEvaluatePeers();
+    }else if(m.event==="presence_diff"){
+      const joins=(m.payload&&m.payload.joins)||{},leaves=(m.payload&&m.payload.leaves)||{};
+      Object.keys(joins).forEach(k=>{
+        const meta=(joins[k].metas||[])[0];
+        if(meta&&k!==NET.clientId)NET.peers[k]=meta;
+      });
+      Object.keys(leaves).forEach(k=>{delete NET.peers[k];});
+      netEvaluatePeers();
+    }else if(m.event==="broadcast"&&m.payload){
+      netHandle(m.payload.event,m.payload.payload||{});
+    }
+  };
+  ws.onclose=()=>{
+    if(!NET||NET.intentional)return;
+    NET.joined=false;
+    if(NET.heartbeat)clearInterval(NET.heartbeat);
+    if(NET.reconnects<5){
+      NET.reconnects++;
+      if(NET.started)showOnlineBanner("接続が切れました。再接続しています…",false);
+      else setOnlineStatus("接続が切れました。再接続しています…");
+      setTimeout(()=>{if(NET&&!NET.intentional)netOpenSocket();},1200*NET.reconnects);
+    }else{
+      if(NET.started){stopBGM();if(G)G.phase="over";
+        showOnlineBanner("接続が切れました。",true);}
+      else setOnlineStatus("接続できませんでした。もう一度お試しください。");
+    }
+  };
+  ws.onerror=()=>{try{ws.close();}catch(_){}};
+}
+function netPeerRoles(){
+  return Object.keys(NET.peers).map(k=>NET.peers[k].role);
+}
+function netEvaluatePeers(){
+  if(!NET||!NET.joined)return;
+  const roles=netPeerRoles();
+  const oppRole=NET.role==="host"?"guest":"host";
+  if(roles.indexOf(NET.role)>=0&&!NET.started){
+    /* 同じ役割が既にいる＝コード衝突（ホスト）／満員（ゲスト） */
+    setOnlineStatus(NET.role==="host"
+      ?"そのコードは使われています。もう一度「部屋を作る」を押してください。"
+      :"その部屋は満員です。");
+    netDisconnect();return;
+  }
+  if(roles.indexOf(oppRole)>=0){
+    if(NET.role==="guest"&&!NET.started){
+      setOnlineStatus("相手が見つかりました。開始を待っています…");
+      if(!NET.helloSent){NET.helloSent=true;netSend("hello",{});}
+    }
+  }else if(NET.started&&G&&(G.phase==="play"||G.phase==="over")){
+    stopBGM();G.phase="over";
+    showOnlineBanner("相手が切断しました。",true);
+  }else if(!NET.started){
+    setOnlineStatus(NET.role==="host"
+      ?"部屋コード "+NET.code+" ：相手の入室を待っています…コードを伝えてね"
+      :"部屋コード "+NET.code+" ：相手を待っています…");
+  }
+}
+function netStartMatch(){
+  NET.started=true;NET.pointId=1;NET.finalizedPointId=0;NET.seq=0;NET.lastSeq=0;
+  setOnlineStatus("");
+  startGame("online","normal");
+}
+function netHandle(event,m){
+  if(!NET)return;
+  if(event==="hello"){
+    if(NET.role!=="host")return;
+    if(!NET.started){
+      netSend("start",{pointId:1,server:"host"});
+      netStartMatch();
+    }else{
+      /* 再接続した相手と同期し直して、次のポイントから再開 */
+      NET.pointId++;
+      netSend("sync",{score:canonScore(G?G.score:{player:0,cpu:0},"host"),
+        server:canonSide(G?G.server:"player","host"),pointId:NET.pointId});
+      if(G){G.phase="play";G.awaitPoint=false;G.claimWait=0;hideOnlineBanner();
+        if(soundOn)startBGM("match");beginPoint();}
+    }
+  }else if(event==="start"){
+    if(NET.role==="guest")netStartMatch();
+  }else if(event==="rematch"){
+    if(NET.role==="host"&&G&&G.phase==="over"){
+      netSend("start",{pointId:1,server:"host"});
+      netStartMatch();
+    }
+  }else if(event==="sync"){
+    if(NET.role!=="guest"||!G)return;
+    NET.pointId=m.pointId;NET.started=true;
+    G.score=localScore(m.score,"guest");
+    G.server=localSide(m.server,"guest");
+    G.phase="play";G.awaitPoint=false;hideOnlineBanner();
+    if(soundOn)startBGM("match");
+    beginPoint();updateHUD();
+  }else if(event==="shot"){
+    applyRemoteShot(m);
+  }else if(event==="pos"){
+    if(G)G.oppTargetX=NET.role==="guest"?-m.x:m.x;
+  }else if(event==="claim"){
+    if(NET.role==="host"&&G&&G.phase==="play"&&m.pointId===NET.pointId){
+      G.claimWait=0;endPoint("player","ウィナー！");
+    }
+  }else if(event==="point"){
+    if(NET.role!=="guest"||!G)return;
+    if(m.pointId<NET.pointId)return;
+    if(G.ball.mode==="fly"){NET.pendingPoint={msg:m,at:G.time};
+      setTimeout(()=>{if(NET&&NET.pendingPoint&&NET.pendingPoint.msg===m){
+        NET.pendingPoint=null;applyPointMsg(m);}},1500);
+      return;}
+    applyPointMsg(m);
+  }
+}
+function applyRemoteShot(m){
+  if(!G||G.mode!=="online"||!NET)return;
+  if(m.seq<=NET.lastSeq)return;   /* 重複・古い球は無視 */
+  NET.lastSeq=m.seq;
+  if(m.pointId)NET.pointId=m.pointId;
+  G.awaitPoint=false;G.claimWait=0;hideOnlineBanner();
+  const loc=convertShot(m.shot,m.from,NET.role);
+  loc.shot._durScaled=true;   /* 送信側で既にゆっくりにしてある */
+  G.cpuX=loc.from.x;G.oppTargetX=loc.from.x;
+  launchShot("cpu",loc.shot,loc.from.x,loc.from.z,loc.from.y);
+  G.ball.changeDir=(NET.role==="guest"?-1:1)*(m.changeDir||0);
+  G.ball.spin=m.spin||0;
+}
+function applyPointMsg(m){
+  if(!G||!NET)return;
+  G.awaitPoint=false;hideOnlineBanner();
+  G.score=localScore(m.score,"guest");
+  NET.pointId=m.nextPointId;
+  updateHUD();
+  if(m.over){
+    const win=m.winner==="guest";
+    G.phase="over";fanfare(win);seCheer(win?1:0.4);
+    $("resultTitle").textContent=win?"🏆 優勝！":"😢 負け…";
+    $("confetti").textContent=win?"🎉🎾🏆🎾🎉":"🍵";
+    $("resultText").textContent=kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"
+      +(win?"和室の王者はあなたです！":"また挑戦しよう");
+    setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";},900);
+    return;
+  }
+  sePoint(G.score.player>0&&m.winner==="guest");
+  G.server=localSide(m.server,"guest");
+  G.pointTimer=1.2;
+  if(G.ball.mode!=="drop")G.ball.mode="dead";
+  updateHUD();
+}
+
 /* ================= UI配線 ================= */
 let selLevel="normal";
 $("levelSeg").querySelectorAll("button").forEach(btn=>{
@@ -1416,9 +1729,17 @@ $("matchBtn").onclick=()=>{seClick();startGame("match",selLevel);};
 $("rallyBtn").onclick=()=>{seClick();startGame("rally",selLevel);};
 $("rulesBtn").onclick=()=>{seClick();$("rulesModal").classList.add("on");};
 $("rulesCloseBtn").onclick=()=>{seClick();$("rulesModal").classList.remove("on");};
-$("againBtn").onclick=()=>{seClick();startGame(G.mode,G.level);};
+$("againBtn").onclick=()=>{
+  seClick();
+  if(G&&G.mode==="online"&&NET){
+    if(NET.role==="host"){netSend("start",{pointId:1,server:"host"});netStartMatch();}
+    else{netSend("rematch",{});showOnlineBanner("相手の開始を待っています…",false);}
+    return;
+  }
+  startGame(G.mode,G.level);
+};
 $("toTitleBtn").onclick=()=>{
-  seClick();stopBGM();if(G)G.phase="title";
+  seClick();stopBGM();netDisconnect();if(G)G.phase="title";
   $("resultScreen").classList.remove("on");$("titleScreen").classList.add("on");
   if(soundOn)startBGM("title");
   refreshBest();
@@ -1433,12 +1754,50 @@ $("startScreen").addEventListener("pointerdown",()=>{
   $("titleScreen").classList.add("on");
   if(soundOn){shamisen(587,0.08);shamisen(880,0.07,0.12);startBGM("title");}
 },{once:true});
+$("createRoomBtn").onclick=()=>{
+  seClick();safeAudio();
+  const code=roomCode();
+  $("roomCodeInput").value=code;
+  $("copyInviteBtn").style.display="block";
+  setOnlineStatus("部屋コード "+code+" ：接続しています…");
+  netConnect(code,"host");
+};
+$("joinRoomBtn").onclick=()=>{
+  seClick();safeAudio();
+  const code=parseInt($("roomCodeInput").value,10);
+  if(!(code>=100&&code<=999)){setOnlineStatus("3桁のコードを入れてね");return;}
+  $("copyInviteBtn").style.display="none";
+  setOnlineStatus("部屋コード "+code+" ：接続しています…");
+  netConnect(code,"guest");
+};
+$("copyInviteBtn").onclick=async()=>{
+  const code=$("roomCodeInput").value;
+  const url=location.origin+location.pathname+"?room="+code;
+  try{await navigator.clipboard.writeText(url);
+    $("copyInviteBtn").textContent="🔗 コピー済み！相手に送ってね";
+    setTimeout(()=>$("copyInviteBtn").textContent="🔗 招待リンクをコピー",2000);
+  }catch(e){setOnlineStatus("招待リンク: "+url);}
+};
+$("onlineTitleBtn").onclick=()=>{
+  seClick();stopBGM();netDisconnect();if(G)G.phase="title";
+  $("resultScreen").classList.remove("on");$("titleScreen").classList.add("on");
+  $("hud").style.display="none";
+  if(soundOn)startBGM("title");
+  refreshBest();
+};
+(function(){
+  try{
+    const room=new URLSearchParams(location.search).get("room");
+    if(room&&/^\d{3}$/.test(room)){
+      $("roomCodeInput").value=room;
+      setOnlineStatus("招待リンクから来たね。「入る」を押して対戦開始！");
+    }
+  }catch(e){}
+})();
 refreshBest();
 resize();
 requestAnimationFrame(loop);
 /* 遊んだ人数カウンタ */
-const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
-const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
 fetch(SB_URL+"/rest/v1/rpc/app_hit",{
   method:"POST",
   headers:{apikey:SB_KEY,Authorization:"Bearer "+SB_KEY,"Content-Type":"application/json"},

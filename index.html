@@ -41,6 +41,9 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 .seg button{flex:1;padding:10px 4px;border-radius:12px;border:2px solid #b5793a;background:#fff;font-weight:800;font-size:14px;color:#7a4a12;cursor:pointer}
 .seg button.sel{background:#e8a33d;color:#fff;border-color:#8a5a28}
 #roomCodeInput{flex:1;padding:12px;border-radius:12px;border:2px solid #b5793a;font-size:20px;font-weight:900;text-align:center;letter-spacing:6px;color:#7a4a12;min-width:0}
+#onlineNameInput{width:100%;padding:12px;border-radius:12px;border:2px solid #b5793a;font-size:16px;font-weight:800;text-align:center;color:#7a4a12;background:#fff;margin-top:10px}
+.scorePill{max-width:44vw;overflow:hidden;text-overflow:ellipsis}
+.scorePill .playerName{display:inline-block;max-width:28vw;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 #joinRoomBtn{padding:12px 22px;border-radius:12px;border:none;background:linear-gradient(180deg,#ffb74d,#f08c1e);color:#fff;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #a85f0e}
 #onlineStatus{margin-top:10px;font-size:13.5px;font-weight:800;color:#2e7d32;line-height:1.6;min-height:20px}
 #onlineBanner{display:none;position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);z-index:45;background:rgba(255,248,231,.97);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:18px 22px;font-size:18px;font-weight:900;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:88%}
@@ -83,9 +86,9 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 <canvas id="game"></canvas>
 <button id="soundBtn" title="音 ON/OFF">🔊</button>
 <div class="hud" id="hud" style="display:none">
-  <div class="scorePill"><span id="scoreLeftLabel">あなた</span><span class="pts" id="scoreLeftPts">零</span></div>
+  <div class="scorePill"><span class="playerName" id="scoreLeftLabel">あなた</span><span class="pts" id="scoreLeftPts">零</span></div>
   <div id="hudCenter"><div id="rallyBox">ラリー 0</div><div id="scoreSub">7点先取</div></div>
-  <div class="scorePill"><span id="scoreRightLabel">あいて</span><span class="pts" id="scoreRightPts">零</span></div>
+  <div class="scorePill"><span class="playerName" id="scoreRightLabel">あいて</span><span class="pts" id="scoreRightPts">零</span></div>
 </div>
 <div id="ver" style="position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 30px);color:rgba(255,248,231,.55);font-size:10px;z-index:5;pointer-events:none">v7</div>
 <div id="msg"></div>
@@ -121,6 +124,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div class="card">
     <h3>🌐 オンライン対戦（7点先取）</h3>
     <div style="font-size:13px;font-weight:700;line-height:1.6">部屋を作って3桁コードを相手に伝えるか、コードを入れて入ろう。通信の遅れを吸収するため、球はゆっくりめです。</div>
+    <input id="onlineNameInput" maxlength="8" autocomplete="nickname" placeholder="名前（任意・8文字まで）">
     <button class="bigbtn green" id="createRoomBtn">部屋を作る</button>
     <div style="display:flex;gap:8px;margin-top:10px">
       <input id="roomCodeInput" inputmode="numeric" maxlength="3" placeholder="コード">
@@ -336,7 +340,16 @@ function cpuFaultRate(dist,level,under,speed){
 /* ===== オンライン対戦の純粋ロジック =====
    座標はホスト視点（canonical）で送受信する。ゲストは180度回転した視点なので
    x→-x、z→1-z に変換する（変換は自分自身が逆変換）。 */
-const ONLINE_DUR=1.5;   /* オンラインは球をゆっくりにして通信遅延を吸収する */
+const ONLINE_DUR=1.9;   /* オンラインは球をゆっくりにして通信遅延を吸収する */
+const ONLINE_BOUNCE_VZ=0.62; /* 旧0.78から飛行時間の延長分（1.5/1.9）だけ比例して遅くする */
+const ONLINE_BOUNCE_TIME=1.5/1.9; /* バウンド後の縦速度・落下も同じ時間尺度に合わせる */
+function cleanPlayerName(name){
+  return Array.from(String(name||"").replace(/[\u0000-\u001f\u007f]/g," ")
+    .replace(/\s+/g," ").trim()).slice(0,8).join("");
+}
+function escapeHtml(text){
+  return String(text||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
 function roomCode(r){ return 100+Math.floor((r==null?Math.random():r)*900); }
 function mirrorXZ(x,z){ return {x:-x,z:1-z}; }
 function convertShot(shot,from,role){
@@ -354,7 +367,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,sideCurveAmp,sideBounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,SWIPE,RELEASE,canVolley,sideCurveAmp,sideBounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -528,16 +541,35 @@ function startGame(mode,level){
 const KANJI=["零","一","二","三","四","五","六","七","八","九"];
 function kanjiNum(n){n=Math.max(0,Math.round(n));if(n<10)return KANJI[n];
   if(n<20)return "十"+(n%10?KANJI[n%10]:"");return Math.floor(n/10)+"十"+(n%10?KANJI[n%10]:"");}
+function onlineNames(){
+  return {
+    mine:(NET&&NET.myName)||"あなた",
+    opponent:(NET&&NET.oppName)||"あいて"
+  };
+}
+function onlineResultText(win){
+  const names=onlineNames();
+  return names.mine+" "+kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+" "+names.opponent+"\n"
+    +(win?(NET&&NET.myName?names.mine+"の勝ち！":"和室の王者はあなたです！")
+         :(NET&&NET.oppName?names.opponent+"の勝ち":"また挑戦しよう"));
+}
+function setScoreLabel(id,text){
+  const el=$(id),len=Array.from(text||"").length;
+  el.textContent=text;   /* textContentなので名前はHTMLとして解釈されない */
+  el.style.fontSize=len>5?"15px":(len>3?"18px":"21px");
+  el.style.letterSpacing=len>3?"1px":"3px";
+}
 function updateHUD(){
   if(!G)return;
   if(G.mode==="match"||G.mode==="online"){
-    $("scoreLeftLabel").textContent="あなた";$("scoreLeftPts").textContent=kanjiNum(G.score.player);
-    $("scoreRightLabel").textContent="あいて";$("scoreRightPts").textContent=kanjiNum(G.score.cpu);
-    $("scoreSub").textContent="7点先取"+(G.server==="player"?"・あなたのサーブ":(G.mode==="online"?"・あいてのサーブ":"・CPUのサーブ"));
+    const names=G.mode==="online"?onlineNames():{mine:"あなた",opponent:"あいて"};
+    setScoreLabel("scoreLeftLabel",names.mine);$("scoreLeftPts").textContent=kanjiNum(G.score.player);
+    setScoreLabel("scoreRightLabel",names.opponent);$("scoreRightPts").textContent=kanjiNum(G.score.cpu);
+    $("scoreSub").textContent="7点先取"+(G.server==="player"?"・"+names.mine+"のサーブ":(G.mode==="online"?"・"+names.opponent+"のサーブ":"・CPUのサーブ"));
   }else{
     const best=+(store.get("wasitsuBest")||0);
-    $("scoreLeftLabel").textContent="らりー";$("scoreLeftPts").textContent=kanjiNum(G.rally);
-    $("scoreRightLabel").textContent="最高";$("scoreRightPts").textContent=kanjiNum(Math.max(best,G.rally));
+    setScoreLabel("scoreLeftLabel","らりー");$("scoreLeftPts").textContent=kanjiNum(G.rally);
+    setScoreLabel("scoreRightLabel","最高");$("scoreRightPts").textContent=kanjiNum(Math.max(best,G.rally));
     $("scoreSub").textContent="何回続けられる？";
   }
   $("rallyBox").textContent="ラリー "+G.rally;
@@ -708,7 +740,8 @@ function endPoint(winner,reason){
     G.phase="over";fanfare(r.winner==="player");seCheer(1);
     $("resultTitle").textContent=r.winner==="player"?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=r.winner==="player"?"🎉🎾🏆🎾🎉":"🍵";
-    $("resultText").textContent=kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"+(r.winner==="player"?"和室の王者はあなたです！":"また挑戦しよう");
+    $("resultText").textContent=G.mode==="online"?onlineResultText(r.winner==="player")
+      :kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"+(r.winner==="player"?"和室の王者はあなたです！":"また挑戦しよう");
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";$("hintBar").style.display="none";},1100);
     return;
   }
@@ -752,7 +785,8 @@ function update(dt){
   if(G.pointTimer>0){
     G.pointTimer-=dt;
     const db=G.ball;   /* ポイント間もネット球の落下だけは続ける */
-    if(db.mode==="drop"){db.rotX+=dt*5;db.x+=db.vx*dt;db.z+=db.vz*dt;db.y+=db.vy*dt;db.vy-=5.4*dt;
+    if(db.mode==="drop"){db.rotX+=dt*5;db.x+=db.vx*dt;db.z+=db.vz*dt;db.y+=db.vy*dt;
+      db.vy-=5.4*(G.mode==="online"?ONLINE_BOUNCE_TIME*ONLINE_BOUNCE_TIME:1)*dt;
       if(db.y<=0){db.y=0;db.vy=Math.abs(db.vy)>0.7?Math.abs(db.vy)*0.42:0;db.vz*=0.8;db.vx*=0.8;}}
     if(G.pointTimer<=0)beginPoint();
     return;
@@ -789,20 +823,24 @@ function update(dt){
     else{const v=(t-b.netT)/Math.max(0.02,1-b.netT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
     b.trail.push({x:b.x,z:b.z,y:b.y});if(b.trail.length>22)b.trail.shift();
     if(b.t>=1){
-      if(b.fault){b.mode="drop";b.vy=0.4;b.vx=rand(-0.25,0.25);b.vz=b.hitter==="player"?-0.34:0.34;if(b.fault==="net"&&G){G.norenSwing=1;G.norenHitX=b.x;}faultPoint(b.hitter,b.fault);return;}
+      if(b.fault){const dropScale=G.mode==="online"?ONLINE_BOUNCE_TIME:1;
+        b.mode="drop";b.vy=0.4*dropScale;b.vx=rand(-0.25,0.25)*dropScale;
+        b.vz=(b.hitter==="player"?-0.34:0.34)*dropScale;
+        if(b.fault==="net"&&G){G.norenSwing=1;G.norenHitX=b.x;}faultPoint(b.hitter,b.fault);return;}
       /* バウンドして受け手へ */
       b.mode="bounce";b.y=0;b.bouncedAt=G.time;seBounce();
       spawnParticles(b.x,b.z,0.03,"#d9c9a3",6);
       const dir=b.hitter==="player"?1:-1;
-      const vzScale=G.mode==="online"?0.78:1;   /* オンラインはバウンド後も余裕を */
+      const vzScale=G.mode==="online"?ONLINE_BOUNCE_VZ:1;   /* オンラインはバウンド後も比例して余裕を */
+      const vyScale=G.mode==="online"?ONLINE_BOUNCE_TIME:1;
       if(b.underSpin){
         /* ドロップショット: 落ちた後は少し跳ねて（頂点y約0.22、ボール半径より
            はっきり上）から、低く滑りながら横へ変化する（返球可能）。
            以前はvy=1.08で頂点y約0.11しかなく、跳ねずに滑って見えた */
-        b.vz=dir*0.44*vzScale;b.vx=(b.to.x-b.from.x)*0.10+b.changeDir*0.24;b.vy=1.55;
+        b.vz=dir*0.44*vzScale;b.vx=((b.to.x-b.from.x)*0.10+b.changeDir*0.24)*vyScale;b.vy=1.55*vyScale;
       }else{
         /* 横回転はバウンド後に横へ跳ねる（横跳ね速度にも上限） */
-        b.vz=dir*0.52*vzScale;b.vx=(b.to.x-b.from.x)*0.14+sideBounceVx(b.sideSpin);b.vy=1.28;
+        b.vz=dir*0.52*vzScale;b.vx=((b.to.x-b.from.x)*0.14+sideBounceVx(b.sideSpin))*vyScale;b.vy=1.28*vyScale;
       }
     }
     return;
@@ -810,7 +848,8 @@ function update(dt){
   if(b.mode==="bounce"||b.mode==="drop"){
     const rdir2=b.hitter==="player"?1:-1;
     b.rotX+=dt*(b.underSpin?-7:6)*rdir2;b.rotY+=dt*b.sideSpin*10;
-    b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.vy-=5.4*dt;
+    b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;
+    b.vy-=5.4*(G.mode==="online"?ONLINE_BOUNCE_TIME*ONLINE_BOUNCE_TIME:1)*dt;
     if(b.y<=0){b.y=0;if(Math.abs(b.vy)>0.7)seBounce();
       if(b.underSpin){b.vy=Math.abs(b.vy)*0.42;b.vz*=0.86;b.vx*=0.9;}   // 低く跳ねて滑り続ける
       else{b.vy=Math.abs(b.vy)*0.45;b.vz*=0.92;}}
@@ -1505,6 +1544,19 @@ function loop(ts){
    得点確定はホスト。ゲスト側のミスはゲストが申告してからホストが確定する
    （通信遅延でゲストの画面ではまだ打てる球を、ホストが先にウィナーにしないため）。 */
 function setOnlineStatus(t){ $("onlineStatus").textContent=t||""; }
+function currentOnlineName(){
+  const input=$("onlineNameInput");
+  const name=cleanPlayerName(input?input.value:"");
+  if(input)input.value=name;
+  store.set("wasitsuOnlineName",name);
+  return name;
+}
+function setOpponentName(name){
+  if(!NET)return;
+  const clean=cleanPlayerName(name);
+  if(clean)NET.oppName=clean;
+  if(G&&G.mode==="online")updateHUD();
+}
 function showOnlineBanner(t,withTitleBtn){
   $("onlineBannerText").textContent=t;
   $("onlineTitleBtn").style.display=withTitleBtn?"inline-block":"none";
@@ -1544,7 +1596,7 @@ function netConnect(code,role){
   NET={code:code,role:role,topic:"realtime:wasitsu-"+code,ws:null,ref:0,seq:0,lastSeq:0,
        pointId:1,finalizedPointId:0,peers:{},joined:false,started:false,intentional:false,
        heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,conflictTimer:null,
-       clientId:netClientId()};
+       clientId:netClientId(),myName:currentOnlineName(),oppName:""};
   netOpenSocket();
 }
 function netOpenSocket(){
@@ -1568,7 +1620,7 @@ function netOpenSocket(){
     if(m.event==="phx_reply"&&m.ref===net.joinRef&&m.payload&&m.payload.status==="ok"&&!net.joined){
       net.joined=true;net.reconnects=0;
       netRaw("presence",{type:"presence",event:"track",
-        payload:{role:net.role,clientId:net.clientId}});
+        payload:{role:net.role,clientId:net.clientId,name:net.myName}});
       if(net.heartbeat)clearInterval(net.heartbeat);
       net.heartbeat=setInterval(()=>{
         if(alive()&&ws.readyState===1)
@@ -1643,11 +1695,13 @@ function netEvaluatePeers(){
   }
   if(net.conflictTimer){clearTimeout(net.conflictTimer);net.conflictTimer=null;}
   if(roles.indexOf(oppRole)>=0){
+    const oppMeta=Object.keys(net.peers).map(k=>net.peers[k]).find(meta=>meta.role===oppRole);
+    if(oppMeta)setOpponentName(oppMeta.name);
     if(net.role==="guest"&&!net.started){
-      setOnlineStatus("相手が見つかりました。開始を待っています…");
-      if(!net.helloSent){net.helloSent=true;netSend("hello",{});}
+      setOnlineStatus((net.oppName?net.oppName+"さんが見つかりました。":"相手が見つかりました。")+"開始を待っています…");
+      if(!net.helloSent){net.helloSent=true;netSend("hello",{name:net.myName});}
     }else if(net.role==="guest"&&net.started&&!net.helloSent){
-      net.helloSent=true;netSend("hello",{});   /* 再接続: 同期し直しを依頼 */
+      net.helloSent=true;netSend("hello",{name:net.myName});   /* 再接続: 同期し直しを依頼 */
     }
   }else if(net.started&&G&&(G.phase==="play"||G.phase==="over")){
     stopBGM();G.phase="over";
@@ -1667,26 +1721,29 @@ function netHandle(event,m){
   if(!NET)return;
   if(event==="hello"){
     if(NET.role!=="host")return;
+    setOpponentName(m.name);
     if(!NET.started){
-      netSend("start",{pointId:1,server:"host"});
+      netSend("start",{pointId:1,server:"host",name:NET.myName});
       netStartMatch();
     }else{
       /* 再接続した相手と同期し直して、次のポイントから再開 */
       NET.pointId++;
       netSend("sync",{score:canonScore(G?G.score:{player:0,cpu:0},"host"),
-        server:canonSide(G?G.server:"player","host"),pointId:NET.pointId});
+        server:canonSide(G?G.server:"player","host"),pointId:NET.pointId,name:NET.myName});
       if(G){G.phase="play";G.awaitPoint=false;G.claimWait=0;hideOnlineBanner();
         if(soundOn)startBGM("match");beginPoint();}
     }
   }else if(event==="start"){
-    if(NET.role==="guest")netStartMatch();
+    if(NET.role==="guest"){setOpponentName(m.name);netStartMatch();}
   }else if(event==="rematch"){
     if(NET.role==="host"&&G&&G.phase==="over"){
-      netSend("start",{pointId:1,server:"host"});
+      setOpponentName(m.name);
+      netSend("start",{pointId:1,server:"host",name:NET.myName});
       netStartMatch();
     }
   }else if(event==="sync"){
     if(NET.role!=="guest"||!G)return;
+    setOpponentName(m.name);
     NET.pointId=m.pointId;NET.started=true;
     G.score=localScore(m.score,"guest");
     G.server=localSide(m.server,"guest");
@@ -1735,8 +1792,7 @@ function applyPointMsg(m){
     G.phase="over";fanfare(win);seCheer(win?1:0.4);
     $("resultTitle").textContent=win?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=win?"🎉🎾🏆🎾🎉":"🍵";
-    $("resultText").textContent=kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"
-      +(win?"和室の王者はあなたです！":"また挑戦しよう");
+    $("resultText").textContent=onlineResultText(win);
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";},900);
     return;
   }
@@ -1760,8 +1816,8 @@ $("rulesCloseBtn").onclick=()=>{seClick();$("rulesModal").classList.remove("on")
 $("againBtn").onclick=()=>{
   seClick();
   if(G&&G.mode==="online"&&NET){
-    if(NET.role==="host"){netSend("start",{pointId:1,server:"host"});netStartMatch();}
-    else{netSend("rematch",{});showOnlineBanner("相手の開始を待っています…",false);}
+    if(NET.role==="host"){netSend("start",{pointId:1,server:"host",name:NET.myName});netStartMatch();}
+    else{netSend("rematch",{name:NET.myName});showOnlineBanner("相手の開始を待っています…",false);}
     return;
   }
   startGame(G.mode,G.level);
@@ -1782,6 +1838,8 @@ $("startScreen").addEventListener("pointerdown",()=>{
   $("titleScreen").classList.add("on");
   if(soundOn){shamisen(587,0.08);shamisen(880,0.07,0.12);startBGM("title");}
 },{once:true});
+$("onlineNameInput").value=cleanPlayerName(store.get("wasitsuOnlineName")||"");
+$("onlineNameInput").addEventListener("change",currentOnlineName);
 $("createRoomBtn").onclick=()=>{
   seClick();safeAudio();
   const code=roomCode();

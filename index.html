@@ -564,7 +564,7 @@ function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,du
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
      server:mode==="online"?(NET&&NET.role==="host"?"player":"cpu"):"player",
-     ball:newBall(),cpuX:0,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
+     ball:newBall(),cpuX:0,cpuZ:1.03,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
      racketX:0.5,racketY:0.82,racketSwing:0,particles:[],cheerAt:0,
      pointTimer:0,serveWait:0,time:0,shake:0,norenSwing:0,norenHitX:0,
      oppTargetX:0,awaitPoint:false,claimWait:0};
@@ -651,7 +651,8 @@ function showTiming(label){return;
   clearTimeout(timingTimer);timingTimer=setTimeout(()=>t.classList.remove("on"),750);
 }
 function beginPoint(){
-  G.rally=0;G.cheerAt=0;G.cpuX=0;G.cpuPrevX=0;G.cpuFace="normal";
+  G.rally=0;G.cheerAt=0;G.cpuX=0;G.cpuZ=1.03;G.cpuPrevX=0;G.cpuFace="normal";
+  if(NET)NET.pendingShot=null;
   G.ball=newBall();
   if(G.mode==="rally"){
     G.server="cpu";G.serveWait=0.7;
@@ -852,6 +853,14 @@ function update(dt){
     const pp=NET.pendingPoint;
     if(G.ball.mode==="drop"||G.ball.mode==="dead"||G.time-pp.at>1.4){NET.pendingPoint=null;applyPointMsg(pp.msg);}
   }
+  if(G.mode==="online"&&NET&&NET.pendingShot){
+    /* 相手の返球は、こちらの画面で自分の球がバウンドして跳ね上がってから
+       適用する（遅延でバウンド前に届くとノーバウンド返球に見えるため） */
+    const ps=NET.pendingShot,b0=G.ball;
+    if((b0.mode==="bounce"&&G.time-b0.bouncedAt>=0.12)||b0.mode==="dead"||b0.mode==="drop"||G.time-ps.at>0.9){
+      NET.pendingShot=null;doApplyRemoteShot(ps.msg);
+    }
+  }
   if(G.phase!=="play")return;
   if(G.mode==="online"&&G.claimWait&&G.time-G.claimWait>2.5){
     /* 相手からの申告が来ない（切断等）場合はホストが確定する */
@@ -884,6 +893,15 @@ function update(dt){
   if(G.mode==="online")cpuTarget=G.oppTargetX||0;
   const spd=G.mode==="online"?2.4:lv.cpuSpeed*(G.mode==="rally"?1.7:1);
   G.cpuX+=clamp(cpuTarget-G.cpuX,-spd*dt,spd*dt);
+  /* 相手の前後位置: 深い球には下がってバウンド後に返し、浅いドロップには詰める。
+     オンラインは受信した打点で cpuZ を合わせるので、ここでは動かさない */
+  if(G.mode!=="online"){
+    let cpuZTarget=1.03;
+    if(b.hitter==="player"&&(b.mode==="fly"||b.mode==="bounce")&&b.to&&!b.fault){
+      cpuZTarget=b.underSpin?0.94:clamp(b.to.z+0.10,1.03,1.16);
+    }
+    G.cpuZ+=clamp(cpuZTarget-G.cpuZ,-0.55*dt,0.55*dt);
+  }
   G.cpuStep+=Math.abs(G.cpuX-G.cpuPrevX)*9+dt*1.6;G.cpuPrevX=G.cpuX;
   if(b.mode==="oppHold"){b.x=G.cpuX;b.z=0.96;b.y=0.32+Math.abs(Math.sin(G.time*6))*0.08;b.rotX+=dt*2;return;}
   if(b.mode==="serveHold"){b.y=0.34+Math.abs(Math.sin(G.time*5))*0.10;b.x=0.22;b.rotX+=dt*2;b.rotY+=dt*1.2;return;}
@@ -938,8 +956,10 @@ function update(dt){
       if(b.underSpin){b.vy=Math.abs(b.vy)*0.42;b.vz*=0.86;b.vx*=0.9;}   // 低く跳ねて滑り続ける
       else{b.vy=Math.abs(b.vy)*0.45;b.vz*=0.92;}}
     if(b.mode==="drop")return;
-    /* CPU返球判定 */
-    if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&b.z>0.87){
+    /* CPU返球判定: 必ずバウンド後。深い球（落下地点z>0.87）はバウンドした
+       フレームで即返球するとノーバウンドに見えるため、バウンド後0.16秒
+       （ライジングで跳ね上がるまで）待ってから返す */
+    if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&b.z>0.87&&G.time-b.bouncedAt>=0.16){
       b.cpuTried=true;
       const dist=Math.abs(b.x-G.cpuX);
       if(G.mode==="rally"||cpuCanReach(dist,G.level,b.underSpin,b.speed)){
@@ -1402,7 +1422,7 @@ function drawCurtain(t){
 function safeS(){return W/420+0.35;}
 /* 相手はテニスラケットだけ（足は描かない）。構えはラケットを下に下げる */
 function drawOpponent(t){
-  const p=proj(G.cpuX,1.03,0),s=p.s*(W/360+0.62);
+  const p=proj(G.cpuX,G.cpuZ||1.03,0),s=p.s*(W/360+0.62);
   const cx=p.x,groundY=p.floorY;
   /* ラケットの影 */
   ctx.fillStyle="rgba(0,0,0,.20)";ctx.beginPath();ctx.ellipse(cx,groundY+5,44*s,9*s,0,0,Math.PI*2);ctx.fill();
@@ -1643,7 +1663,7 @@ function netConnect(code,role){
   netDisconnect();
   NET={code:code,role:role,topic:"realtime:wasitsu-"+code,ws:null,ref:0,seq:0,lastSeq:0,
        pointId:1,finalizedPointId:0,peers:{},joined:false,started:false,intentional:false,
-       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,conflictTimer:null,
+       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,pendingShot:null,conflictTimer:null,
        clientId:netClientId(),myName:currentOnlineName(),oppName:""};
   netOpenSocket();
 }
@@ -1820,11 +1840,22 @@ function applyRemoteShot(m){
   if(!G||G.mode!=="online"||!NET)return;
   if(m.seq<=NET.lastSeq)return;   /* 重複・古い球は無視 */
   NET.lastSeq=m.seq;
+  const b=G.ball;
+  if(b.hitter==="player"&&b.mode==="fly"&&!b.fault){
+    /* 自分の球がこちらの画面でまだバウンド前: バウンド後まで適用を保留 */
+    NET.pendingShot={msg:m,at:G.time};
+    return;
+  }
+  doApplyRemoteShot(m);
+}
+function doApplyRemoteShot(m){
+  if(!G||G.mode!=="online"||!NET)return;
   if(m.pointId)NET.pointId=m.pointId;
   G.awaitPoint=false;G.claimWait=0;hideOnlineBanner();
   const loc=convertShot(m.shot,m.from,NET.role);
   loc.shot._durScaled=true;   /* 送信側で既にゆっくりにしてある */
   G.cpuX=loc.from.x;G.oppTargetX=loc.from.x;
+  G.cpuZ=clamp(loc.from.z+0.06,0.90,1.16);   /* 相手ラケットを打点の深さに合わせる */
   launchShot("cpu",loc.shot,loc.from.x,loc.from.z,loc.from.y);
   G.ball.changeDir=(NET.role==="guest"?-1:1)*(m.changeDir||0);
   G.ball.spin=m.spin||0;

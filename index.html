@@ -45,6 +45,13 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 .scorePill{max-width:44vw;overflow:hidden;text-overflow:ellipsis}
 .scorePill .playerName{display:inline-block;max-width:28vw;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 #joinRoomBtn{padding:12px 22px;border-radius:12px;border:none;background:linear-gradient(180deg,#ffb74d,#f08c1e);color:#fff;font-size:16px;font-weight:900;cursor:pointer;box-shadow:0 4px 0 #a85f0e}
+#inviteBanner{margin-top:10px;padding:10px 12px;border-radius:12px;background:#e8f5e9;border:2px solid #43a047;color:#2e5a32;font-size:14px;font-weight:900;line-height:1.6;text-align:center}
+#waitingPanel{margin-top:10px;padding:12px;border-radius:14px;background:#fff3d6;border:2px dashed #b5793a;text-align:center}
+#waitingTitle{font-size:15px;font-weight:900;color:#7a4a12}
+#waitingCode{font-size:30px;font-weight:900;letter-spacing:4px;color:#5a3418;margin:4px 0}
+#waitingCreator{font-size:14px;font-weight:800;color:#7a4a12}
+#waitingNote{font-size:12.5px;font-weight:700;color:#8a5a28;line-height:1.6;margin-top:4px}
+button:disabled{opacity:.45;cursor:default}
 #onlineStatus{margin-top:10px;font-size:13.5px;font-weight:800;color:#2e7d32;line-height:1.6;min-height:20px}
 #onlineBanner{display:none;position:absolute;left:50%;top:34%;transform:translate(-50%,-50%);z-index:45;background:rgba(255,248,231,.97);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:18px 22px;font-size:18px;font-weight:900;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:88%}
 #onlineBanner.on{display:block}
@@ -90,7 +97,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div id="hudCenter"><div id="rallyBox">ラリー 0</div><div id="scoreSub">7点先取</div></div>
   <div class="scorePill"><span class="playerName" id="scoreRightLabel">あいて</span><span class="pts" id="scoreRightPts">零</span></div>
 </div>
-<div id="ver" style="position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 30px);color:rgba(255,248,231,.55);font-size:10px;z-index:5;pointer-events:none">v7</div>
+<div id="ver" style="position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 30px);color:rgba(255,248,231,.55);font-size:10px;z-index:5;pointer-events:none">v8</div>
 <div id="msg"></div>
 <div id="timing"></div>
 <div id="hintBar" style="display:none"></div>
@@ -121,17 +128,26 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
     <div style="font-size:13px;font-weight:700">何回続けられる？だんだん速くなるよ。<span id="bestLabel"></span></div>
     <button class="bigbtn green" id="rallyBtn">▶ チャレンジスタート</button>
   </div>
-  <div class="card">
+  <div class="card" id="onlineCard">
     <h3>🌐 オンライン対戦（7点先取）</h3>
-    <div style="font-size:13px;font-weight:700;line-height:1.6">部屋を作って3桁コードを相手に伝えるか、コードを入れて入ろう。通信の遅れを吸収するため、球はゆっくりめです。</div>
+    <div style="font-size:13px;font-weight:700;line-height:1.6">部屋を作って招待リンクか3桁の部屋番号を相手に伝えるか、部屋番号を入れて入ろう。部屋は無操作15分で閉じます。通信の遅れを吸収するため、球はゆっくりめです。</div>
+    <div id="inviteBanner" style="display:none"></div>
     <input id="onlineNameInput" maxlength="8" autocomplete="nickname" placeholder="名前（任意・8文字まで）">
     <button class="bigbtn green" id="createRoomBtn">部屋を作る</button>
     <div style="display:flex;gap:8px;margin-top:10px">
-      <input id="roomCodeInput" inputmode="numeric" maxlength="3" placeholder="コード">
+      <input id="roomCodeInput" inputmode="numeric" maxlength="3" placeholder="部屋番号">
       <button id="joinRoomBtn">入る</button>
     </div>
     <div id="onlineStatus"></div>
-    <button class="subbtn" id="copyInviteBtn" style="display:none">🔗 招待リンクをコピー</button>
+    <div id="waitingPanel" style="display:none">
+      <div id="waitingTitle"></div>
+      <div id="waitingCode"></div>
+      <div id="waitingCreator"></div>
+      <div id="waitingNote"></div>
+      <button class="subbtn" id="copyInviteBtn">🔗 招待リンクをコピー</button>
+      <button class="subbtn" id="shareInviteBtn">📤 招待リンクを共有</button>
+      <button class="subbtn" id="leaveRoomBtn">退室して部屋を閉じる</button>
+    </div>
   </div>
   <button class="subbtn" id="rulesBtn">📘 遊び方</button>
   <div class="footer">
@@ -174,7 +190,7 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
   <h3>モード</h3>
   ・<b>CPU対戦</b>：7点先取（6-6からは2点差）。サーブは交互です<br>
   ・<b>ラリーチャレンジ</b>：何回続けられるか。だんだん速くなります<br>
-  ・<b>オンライン対戦</b>：3桁コードの部屋で友達と対戦。通信の遅れを吸収するため球はゆっくりめです
+  ・<b>オンライン対戦</b>：部屋を作って招待リンク（製作者名入り）か3桁の部屋番号を伝え、相手が入室すると自動で開始。部屋は無操作15分で閉じます。終了後は再戦か退室（退室で部屋が閉じます）。通信の遅れを吸収するため球はゆっくりめです
   <button class="bigbtn" id="rulesCloseBtn">閉じる</button>
 </div></div>
 </div>
@@ -525,6 +541,47 @@ function escapeHtml(text){
   return String(text||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 function roomCode(r){ return 100+Math.floor((r==null?Math.random():r)*900); }
+/* 部屋の統一仕様: 無操作15分で無効化。対戦中の打球・得点・再戦などの
+   活動で延長される（自動送信の位置情報posは活動に数えない）。 */
+const ROOM_IDLE_MS=15*60*1000;
+const ROOM_CONFLICT_GRACE_MS=4000;   /* 幽霊presenceの猶予（従来通り4秒） */
+const ROOM_RECONNECT_GRACE_MS=10000; /* 対戦中の相手切断は再接続を10秒待つ */
+/* 招待リンク ?room=123&host=名前 の解析。部屋番号は3桁のみ有効、
+   製作者名は表示用に8文字までへ整える（textContentで表示する前提） */
+function parseInviteParams(search){
+  try{
+    const q=new URLSearchParams(search||"");
+    const room=q.get("room");
+    const host=cleanPlayerName(q.get("host")||"");
+    return {room:(room&&/^[1-9]\d{2}$/.test(room))?room:null,host:host||null};
+  }catch(e){return {room:null,host:null};}
+}
+function buildInviteUrl(origin,pathname,code,hostName){
+  const q=new URLSearchParams();
+  q.set("room",String(code));
+  const host=cleanPlayerName(hostName||"");
+  if(host)q.set("host",host);
+  return origin+pathname+"?"+q.toString();
+}
+function isRoomExpired(lastActivityAt,now,idleMs){
+  return !!lastActivityAt&&(now-lastActivityAt)>=(idleMs==null?ROOM_IDLE_MS:idleMs);
+}
+function roomRemainingMs(lastActivityAt,now,idleMs){
+  if(!lastActivityAt)return idleMs==null?ROOM_IDLE_MS:idleMs;
+  return Math.max(0,(idleMs==null?ROOM_IDLE_MS:idleMs)-(now-lastActivityAt));
+}
+/* 同じ役割の相手が「自分より先にいた占有者」か。
+   後から来た同役割（同時入室の競合・第三者）は先行者側では衝突にせず、
+   後行者側だけが満室判定を受ける（両者とも退室する事故を防ぐ）。
+   joinedAt不明の旧版presenceは占有者として扱う。 */
+function sameRoleConflicts(peers,myRole,myJoinedAt,myInstanceId){
+  return (peers||[]).filter(peer=>{
+    if(!peer||peer.role!==myRole)return false;
+    if(!peer.joinedAt||!myJoinedAt)return true;
+    if(peer.joinedAt!==myJoinedAt)return peer.joinedAt<myJoinedAt;
+    return String(peer.instanceId||"")<String(myInstanceId||"");
+  });
+}
 function mirrorXZ(x,z){ return {x:-x,z:1-z}; }
 function convertShot(shot,from,role){
   if(role!=="guest")return {shot:Object.assign({},shot),from:Object.assign({},from)};
@@ -541,7 +598,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,ROOM_IDLE_MS,ROOM_CONFLICT_GRACE_MS,ROOM_RECONNECT_GRACE_MS,parseInviteParams,buildInviteUrl,isRoomExpired,roomRemainingMs,sameRoleConflicts,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -977,6 +1034,7 @@ function endPoint(winner,reason){
     $("resultTitle").textContent="ラリー "+G.rally+" 回！";
     $("confetti").textContent=G.rally>=20?"🎉🎾🏆🎾🎉":G.rally>=10?"🎉🎾🎉":"🎾";
     $("resultText").textContent=(reason||"")+"\nベスト記録："+Math.max(best,G.rally)+" 回";
+    refreshResultButtons();
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";$("hintBar").style.display="none";},900);
     return;
   }
@@ -995,6 +1053,7 @@ function endPoint(winner,reason){
     $("confetti").textContent=r.winner==="player"?"🎉🎾🏆🎾🎉":"🍵";
     $("resultText").textContent=G.mode==="online"?onlineResultText(r.winner==="player")
       :kanjiNum(G.score.player)+" 対 "+kanjiNum(G.score.cpu)+"\n"+(r.winner==="player"?"和室の王者はあなたです！":"また挑戦しよう");
+    refreshResultButtons();
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";$("hintBar").style.display="none";},1100);
     return;
   }
@@ -1240,6 +1299,7 @@ function pointerPos(e){
 ["touchstart","touchmove","touchend"].forEach(ev=>
   canvas.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 canvas.addEventListener("pointerdown",e=>{
+  if(NET)netTouch();   /* 対戦中の操作は部屋の有効期限を延ばす */
   e.preventDefault();
   if(pointer.down)return;            /* 2本目以降の指は無視（フリック乗っ取り防止） */
   pointer.id=e.pointerId;
@@ -1863,8 +1923,10 @@ function showOnlineBanner(t,withTitleBtn){
   $("onlineBanner").classList.add("on");
 }
 function hideOnlineBanner(){ $("onlineBanner").classList.remove("on"); }
+function netTouch(){ if(NET)NET.lastActivityAt=Date.now(); }
 function netSend(event,payload){
   if(!NET||!NET.ws||NET.ws.readyState!==1)return;
+  if(event!=="pos")netTouch();   /* 位置の自動送信は「操作」に数えない */
   try{NET.ws.send(JSON.stringify({topic:NET.topic,event:"broadcast",
     payload:{type:"broadcast",event:event,payload:payload},ref:String(++NET.ref)}));}catch(e){}
 }
@@ -1873,14 +1935,18 @@ function netRaw(event,payload){
   try{NET.ws.send(JSON.stringify({topic:NET.topic,event:event,payload:payload,ref:String(++NET.ref)}));}catch(e){}
 }
 function netDisconnect(){
-  if(!NET)return;
+  if(!NET){refreshOnlineUI();return;}
   const net=NET;NET=null;   /* 先に切り離す: close完了前に届くpresence等を無効化 */
   net.intentional=true;
   if(net.heartbeat)clearInterval(net.heartbeat);
+  if(net.idleTimer)clearInterval(net.idleTimer);
   if(net.conflictTimer)clearTimeout(net.conflictTimer);
+  if(net.conflictProbeTimer)clearTimeout(net.conflictProbeTimer);
+  if(net.oppGoneTimer)clearTimeout(net.oppGoneTimer);
   if(net.ws){net.ws.onopen=net.ws.onmessage=net.ws.onclose=net.ws.onerror=null;
     try{net.ws.close();}catch(e){}}
   hideOnlineBanner();
+  refreshOnlineUI();
 }
 function netClientId(){
   /* 同じタブでの再入室は同じpresenceキーを使い、自分の幽霊と衝突しない */
@@ -1891,12 +1957,76 @@ function netClientId(){
     return id;
   }catch(e){return "c"+Math.random().toString(36).slice(2,10);}
 }
-function netConnect(code,role){
+/* 待機画面（部屋番号・製作者名・招待リンク・残り時間）とボタン有効化 */
+function refreshOnlineUI(){
+  const panel=$("waitingPanel");if(!panel)return;
+  const waiting=!!(NET&&!NET.started);
+  panel.style.display=waiting?"block":"none";
+  $("createRoomBtn").disabled=!!NET;
+  $("joinRoomBtn").disabled=!!NET;
+  $("roomCodeInput").disabled=!!NET;
+  if(!waiting)return;
+  const creator=NET.role==="host"?(NET.myName||"名前未入力")
+    :(NET.oppName||NET.inviteHost||"ホスト");
+  $("waitingTitle").textContent=NET.role==="host"
+    ?"部屋を作りました。相手の入室を待っています"
+    :"入室しました。開始を待っています";
+  $("waitingCode").textContent="部屋番号 "+NET.code;
+  $("waitingCreator").textContent="製作者："+creator
+    +(NET.role==="host"&&!NET.myName?"（名前を入れると招待リンクに表示されます）":"");
+  const remainMin=Math.max(1,Math.ceil(roomRemainingMs(NET.lastActivityAt,Date.now())/60000));
+  $("waitingNote").textContent=(NET.role==="host"
+    ?"招待リンクか部屋番号を相手に送ってね。相手が入室すると自動で始まります。"
+    :"製作者が入室すると自動で始まります。")
+    +"無操作15分で部屋は閉じます（あと約"+remainMin+"分）。";
+  $("copyInviteBtn").style.display=NET.role==="host"?"block":"none";
+  $("shareInviteBtn").style.display=NET.role==="host"?"block":"none";
+  $("leaveRoomBtn").textContent=NET.role==="host"?"退室して部屋を閉じる":"退室する";
+}
+function refreshResultButtons(){
+  const online=!!(G&&G.mode==="online");
+  $("againBtn").textContent=online?"再戦する":"もう一度";
+  $("toTitleBtn").textContent=online?"退室する（部屋を閉じる）":"タイトルへ";
+}
+/* 無操作15分で部屋を閉じ、再作成を促す。対戦中も打球等の活動が
+   なければ同じく閉じる（活動でlastActivityAtが延びる）。 */
+function netExpireRoom(net){
+  if(NET!==net)return;
+  const wasStarted=net.started,role=net.role;
+  netSend("roomClosed",{reason:"expired"});
   netDisconnect();
+  stopBGM();
+  if(wasStarted){
+    if(G)G.phase="over";
+    showOnlineBanner("15分間操作がなかったため部屋を閉じました。",true);
+  }else{
+    setOnlineStatus(role==="host"
+      ?"15分間相手が入らなかったため部屋を閉じました。もう一度「部屋を作る」を押してね。"
+      :"15分間開始しなかったため部屋を閉じました。製作者に新しい招待リンクを送ってもらってね。");
+  }
+  refreshOnlineUI();
+}
+function netCheckIdle(net){
+  if(NET!==net)return;
+  if(isRoomExpired(net.lastActivityAt,Date.now()))netExpireRoom(net);
+  else refreshOnlineUI();   /* 待機画面の残り時間を更新 */
+}
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden&&NET)netCheckIdle(NET);   /* 復帰時に期限を即判定 */
+});
+function netConnect(code,role,inviteHost){
+  netDisconnect();
+  const now=Date.now();
   NET={code:code,role:role,topic:"realtime:wasitsu-"+code,ws:null,ref:0,seq:0,lastSeq:0,
-       pointId:1,finalizedPointId:0,peers:{},joined:false,started:false,intentional:false,
-       heartbeat:null,reconnects:0,lastPosAt:0,pendingPoint:null,pendingShot:null,conflictTimer:null,
-       clientId:netClientId(),myName:currentOnlineName(),oppName:""};
+       pointId:1,finalizedPointId:0,peers:{},ignoredPeers:{},joined:false,started:false,intentional:false,
+       heartbeat:null,idleTimer:null,reconnects:0,lastPosAt:0,pendingPoint:null,pendingShot:null,
+       conflictTimer:null,conflictProbeTimer:null,oppGoneTimer:null,oppGone:false,
+       clientId:netClientId(),instanceId:"i"+Math.random().toString(36).slice(2,12),
+       joinedAt:now,lastActivityAt:now,inviteHost:inviteHost||null,
+       myName:currentOnlineName(),oppName:""};
+  const net=NET;
+  net.idleTimer=setInterval(()=>netCheckIdle(net),5000);
+  refreshOnlineUI();
   netOpenSocket();
 }
 function netOpenSocket(){
@@ -1920,7 +2050,8 @@ function netOpenSocket(){
     if(m.event==="phx_reply"&&m.ref===net.joinRef&&m.payload&&m.payload.status==="ok"&&!net.joined){
       net.joined=true;net.reconnects=0;
       netRaw("presence",{type:"presence",event:"track",
-        payload:{role:net.role,clientId:net.clientId,name:net.myName}});
+        payload:{role:net.role,clientId:net.clientId,instanceId:net.instanceId,
+                 name:net.myName,joinedAt:net.joinedAt}});
       if(net.heartbeat)clearInterval(net.heartbeat);
       net.heartbeat=setInterval(()=>{
         if(alive()&&ws.readyState===1)
@@ -1930,21 +2061,20 @@ function netOpenSocket(){
     }else if(m.event==="presence_state"){
       net.peers={};
       Object.keys(m.payload||{}).forEach(k=>{
-        ((m.payload[k]||{}).metas||[]).forEach(meta=>{
-          if(meta&&k!==net.clientId&&meta.clientId!==net.clientId)net.peers[k]=meta;
-        });
+        ((m.payload[k]||{}).metas||[]).forEach(meta=>netAddPeer(net,k,meta));
       });
       netEvaluatePeers();
     }else if(m.event==="presence_diff"){
       const joins=(m.payload&&m.payload.joins)||{},leaves=(m.payload&&m.payload.leaves)||{};
       Object.keys(joins).forEach(k=>{
-        ((joins[k]||{}).metas||[]).forEach(meta=>{
-          if(meta&&k!==net.clientId&&meta.clientId!==net.clientId)net.peers[k]=meta;
-        });
+        ((joins[k]||{}).metas||[]).forEach(meta=>netAddPeer(net,k,meta));
       });
-      Object.keys(leaves).forEach(k=>{delete net.peers[k];});
+      Object.keys(leaves).forEach(k=>{
+        ((leaves[k]||{}).metas||[]).forEach(meta=>netRemovePeer(net,k,meta));
+      });
       netEvaluatePeers();
     }else if(m.event==="broadcast"&&m.payload){
+      if(m.payload.event!=="pos")netTouch();
       netHandle(m.payload.event,m.payload.payload||{});
     }
   };
@@ -1958,73 +2088,175 @@ function netOpenSocket(){
       else setOnlineStatus("接続が切れました。再接続しています…");
       setTimeout(()=>{if(NET===net&&!net.intentional)netOpenSocket();},1200*net.reconnects);
     }else{
-      if(net.started){stopBGM();if(G)G.phase="over";
-        showOnlineBanner("接続が切れました。",true);}
+      const wasStarted=net.started;
+      netDisconnect();
+      if(wasStarted){stopBGM();if(G)G.phase="over";
+        showOnlineBanner("接続が切れました。部屋を閉じました。",true);}
       else setOnlineStatus("接続できませんでした。もう一度お試しください。");
     }
   };
   ws.onerror=()=>{try{ws.close();}catch(_){}};
 }
+/* presenceはmeta単位で管理する。同じキーに再接続前後のmetaが
+   並んでも、古いmetaのleavesで生きている相手を消さない。 */
+function peerIdFor(key,meta){
+  return key+"|"+((meta&&(meta.phx_ref||meta.instanceId||meta.clientId))||"");
+}
+function netAddPeer(net,key,meta){
+  if(!meta||key===net.clientId||meta.clientId===net.clientId
+     ||meta.instanceId===net.instanceId)return;
+  net.peers[peerIdFor(key,meta)]=meta;
+}
+function netRemovePeer(net,key,meta){
+  if(meta&&meta.phx_ref){delete net.peers[peerIdFor(key,meta)];return;}
+  Object.keys(net.peers).forEach(id=>{
+    if(id.indexOf(key+"|")===0)delete net.peers[id];
+  });
+}
+function netPeerList(net){
+  net=net||NET;if(!net)return[];
+  return Object.keys(net.peers)
+    .filter(id=>!net.ignoredPeers[id])
+    .map(id=>Object.assign({_peerId:id},net.peers[id]));
+}
 function netPeerRoles(){
-  if(!NET||!NET.peers)return[];
-  return Object.keys(NET.peers).map(k=>NET.peers[k].role);
+  return netPeerList().map(peer=>peer.role);
+}
+function netRoomFull(net){
+  if(net.conflictTimer){clearTimeout(net.conflictTimer);net.conflictTimer=null;}
+  if(net.conflictProbeTimer){clearTimeout(net.conflictProbeTimer);net.conflictProbeTimer=null;}
+  const message=net.role==="host"
+    ?"その部屋番号は使われています。もう一度「部屋を作る」を押してください。"
+    :"その部屋は満員です（すでに対戦中か、別の人が入っています）。";
+  netDisconnect();
+  setOnlineStatus(message);
+  refreshOnlineUI();
 }
 function netEvaluatePeers(){
   if(!NET||!NET.joined)return;
   const net=NET;
-  const roles=netPeerRoles();
+  const peers=netPeerList(net);
+  const roles=peers.map(peer=>peer.role);
   const oppRole=net.role==="host"?"guest":"host";
-  if(roles.indexOf(net.role)>=0&&!net.started){
-    /* 同じ役割がいる＝コード衝突（ホスト）／満員（ゲスト）。
-       ただし直前に切断した接続のpresence（幽霊）が数秒残ることがあるため、
-       即断せず猶予を置いて再判定する。幽霊はpresence_diffのleavesで消える。 */
+  const conflicts=net.started?[]
+    :sameRoleConflicts(peers,net.role,net.joinedAt,net.instanceId);
+  if(conflicts.length){
+    /* 同じ役割がいる＝コード衝突（ホスト）／満員（ゲスト）の可能性。
+       ただし切断直後の幽霊presenceが残ることがあるため即断しない。
+       生きている占有者ならprobeに返事をする。4秒待っても返事がなく
+       presenceだけ残っているものは幽霊として無視し、入室を続ける。
+       旧版（instanceIdなし）はprobeに答えられないため従来通り満員扱い。 */
     if(!net.conflictTimer){
-      setOnlineStatus("部屋コード "+net.code+" ：接続を確認しています…");
+      setOnlineStatus("部屋番号 "+net.code+" ：接続を確認しています…");
+      netSend("roleProbe",{role:net.role,from:net.instanceId,joinedAt:net.joinedAt});
+      /* 占有者が一瞬再接続中でprobeを取りこぼしても拾えるよう再送 */
+      net.conflictProbeTimer=setTimeout(()=>{
+        net.conflictProbeTimer=null;
+        if(NET===net&&!net.started)
+          netSend("roleProbe",{role:net.role,from:net.instanceId,joinedAt:net.joinedAt});
+      },2000);
       net.conflictTimer=setTimeout(()=>{
         net.conflictTimer=null;
         if(NET!==net||net.started)return;
-        if(netPeerRoles().indexOf(net.role)>=0){
-          setOnlineStatus(net.role==="host"
-            ?"そのコードは使われています。もう一度「部屋を作る」を押してください。"
-            :"その部屋は満員です。");
-          netDisconnect();
-        }else netEvaluatePeers();
-      },4000);
+        const nowConflicts=sameRoleConflicts(netPeerList(net),net.role,net.joinedAt,net.instanceId);
+        if(!nowConflicts.length){netEvaluatePeers();return;}
+        if(nowConflicts.some(peer=>!peer.instanceId)){netRoomFull(net);return;}
+        nowConflicts.forEach(peer=>{net.ignoredPeers[peer._peerId]=true;});
+        netEvaluatePeers();
+      },ROOM_CONFLICT_GRACE_MS);
     }
+    refreshOnlineUI();
     return;
   }
   if(net.conflictTimer){clearTimeout(net.conflictTimer);net.conflictTimer=null;}
+  if(net.conflictProbeTimer){clearTimeout(net.conflictProbeTimer);net.conflictProbeTimer=null;}
   if(roles.indexOf(oppRole)>=0){
-    const oppMeta=Object.keys(net.peers).map(k=>net.peers[k]).find(meta=>meta.role===oppRole);
-    if(oppMeta)setOpponentName(oppMeta.name);
+    const oppMeta=peers.find(peer=>peer.role===oppRole);
+    /* 対戦中に第三者が覗きに来ても相手名を上書きしない */
+    if(oppMeta&&(!net.started||net.oppGone||!net.oppName))setOpponentName(oppMeta.name);
+    if(net.oppGone){
+      net.oppGone=false;
+      if(net.oppGoneTimer){clearTimeout(net.oppGoneTimer);net.oppGoneTimer=null;}
+      hideOnlineBanner();
+    }
     if(net.role==="guest"&&!net.started){
-      setOnlineStatus((net.oppName?net.oppName+"さんが見つかりました。":"相手が見つかりました。")+"開始を待っています…");
+      setOnlineStatus((net.oppName?net.oppName+"さんが見つかりました。":"製作者が見つかりました。")+"開始を待っています…");
       if(!net.helloSent){net.helloSent=true;netSend("hello",{name:net.myName});}
     }else if(net.role==="guest"&&net.started&&!net.helloSent){
       net.helloSent=true;netSend("hello",{name:net.myName});   /* 再接続: 同期し直しを依頼 */
     }
   }else if(net.started&&G&&(G.phase==="play"||G.phase==="over")){
-    stopBGM();G.phase="over";
-    showOnlineBanner("相手が切断しました。",true);
-  }else if(!NET.started){
-    setOnlineStatus(NET.role==="host"
-      ?"部屋コード "+NET.code+" ：相手の入室を待っています…コードを伝えてね"
-      :"部屋コード "+NET.code+" ：相手を待っています…");
+    /* 対戦中の切断は即終了にせず、再接続を10秒待つ。
+       意図的な退室はleave broadcastで即座に閉じる。 */
+    if(!net.oppGone){
+      net.oppGone=true;net.helloSent=false;
+      showOnlineBanner("相手の接続が切れました。再接続を待っています…",true);
+      net.oppGoneTimer=setTimeout(()=>{
+        net.oppGoneTimer=null;
+        if(NET!==net)return;
+        if(netPeerRoles().indexOf(oppRole)>=0){netEvaluatePeers();return;}
+        netDisconnect();stopBGM();if(G)G.phase="over";
+        showOnlineBanner("相手が切断しました。部屋を閉じました。",true);
+      },ROOM_RECONNECT_GRACE_MS);
+    }
+  }else if(!net.started){
+    setOnlineStatus(net.role==="host"
+      ?"部屋番号 "+net.code+" ：相手の入室を待っています…招待リンクか番号を伝えてね"
+      :"部屋番号 "+net.code+" ："+(net.inviteHost?net.inviteHost+"さん":"製作者")+"の入室を待っています…");
   }
+  refreshOnlineUI();
 }
 function netStartMatch(){
   NET.started=true;NET.pointId=1;NET.finalizedPointId=0;NET.seq=0;NET.lastSeq=0;
+  NET.oppGone=false;
+  netTouch();
   setOnlineStatus("");
+  refreshOnlineUI();
   startGame("online","normal");
 }
 function netHandle(event,m){
   if(!NET)return;
-  if(event==="hello"){
+  if(event==="roleProbe"){
+    /* 自分より後から来た同役割へだけ「占有中」と返す。
+       先行者からのprobeには返さない（先行者が正規の占有者）。 */
+    if(m.role===NET.role&&m.from!==NET.instanceId
+       &&(!m.joinedAt||m.joinedAt>NET.joinedAt
+          ||(m.joinedAt===NET.joinedAt&&String(m.from)>String(NET.instanceId))))
+      netSend("roleAlive",{role:NET.role,to:m.from,from:NET.instanceId});
+    return;
+  }else if(event==="roleAlive"){
+    if(m.role===NET.role&&m.to===NET.instanceId&&!NET.started)netRoomFull(NET);
+    return;
+  }else if(event==="leave"||event==="roomClosed"){
+    const wasStarted=NET.started;
+    netDisconnect();stopBGM();
+    if(G&&G.mode==="online")G.phase="over";
+    if(wasStarted){
+      showOnlineBanner(event==="roomClosed"
+        ?"15分間操作がなかったため部屋を閉じました。"
+        :"相手が退室しました。部屋を閉じました。",true);
+    }else{
+      setOnlineStatus(event==="roomClosed"
+        ?"部屋の有効期限が切れました。製作者に新しい招待リンクを送ってもらってね。"
+        :"相手が退室したため部屋を閉じました。もう一度部屋を作るか、部屋番号を入れてね。");
+    }
+    refreshOnlineUI();
+    return;
+  }else if(event==="name"){
+    setOpponentName(m.name);refreshOnlineUI();
+    return;
+  }else if(event==="hello"){
     if(NET.role!=="host")return;
     setOpponentName(m.name);
     if(!NET.started){
       netSend("start",{pointId:1,server:"host",name:NET.myName});
       netStartMatch();
+    }else if(G&&G.phase==="over"){
+      /* 試合終了後の再接続: 結果を同期するだけ（再戦はボタンから） */
+      netSend("sync",{score:canonScore(G.score,"host"),
+        server:canonSide(G.server,"host"),pointId:NET.pointId,name:NET.myName,
+        over:true,winner:G.score.player>G.score.cpu?"host":"guest"});
+      hideOnlineBanner();
     }else{
       /* 再接続した相手と同期し直して、次のポイントから再開 */
       NET.pointId++;
@@ -2047,7 +2279,18 @@ function netHandle(event,m){
     NET.pointId=m.pointId;NET.started=true;
     G.score=localScore(m.score,"guest");
     G.server=localSide(m.server,"guest");
-    G.phase="play";G.awaitPoint=false;hideOnlineBanner();
+    G.awaitPoint=false;hideOnlineBanner();
+    if(m.over){
+      const win=m.winner==="guest";
+      G.phase="over";stopBGM();
+      $("resultTitle").textContent=win?"🏆 優勝！":"😢 負け…";
+      $("confetti").textContent=win?"🎉🎾🏆🎾🎉":"🍵";
+      $("resultText").textContent=onlineResultText(win);
+      refreshResultButtons();
+      $("resultScreen").classList.add("on");$("hud").style.display="none";$("hintBar").style.display="none";
+      return;
+    }
+    G.phase="play";
     if(soundOn)startBGM("match");
     beginPoint();updateHUD();
   }else if(event==="shot"){
@@ -2109,6 +2352,7 @@ function applyPointMsg(m){
     $("resultTitle").textContent=win?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=win?"🎉🎾🏆🎾🎉":"🍵";
     $("resultText").textContent=onlineResultText(win);
+    refreshResultButtons();
     setTimeout(()=>{$("resultScreen").classList.add("on");$("hud").style.display="none";},900);
     return;
   }
@@ -2125,76 +2369,120 @@ $("levelSeg").querySelectorAll("button").forEach(btn=>{
   btn.onclick=()=>{selLevel=btn.dataset.lv;
     $("levelSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("sel",b===btn));seClick();};
 });
-$("matchBtn").onclick=()=>{seClick();startGame("match",selLevel);};
-$("rallyBtn").onclick=()=>{seClick();startGame("rally",selLevel);};
+function guardWaitingRoom(){
+  if(NET&&!NET.started){
+    setOnlineStatus("オンライン部屋で待機中です。先に「退室して部屋を閉じる」を押してね。");
+    $("waitingPanel").scrollIntoView({behavior:"smooth",block:"center"});
+    return true;
+  }
+  return false;
+}
+$("matchBtn").onclick=()=>{seClick();if(guardWaitingRoom())return;startGame("match",selLevel);};
+$("rallyBtn").onclick=()=>{seClick();if(guardWaitingRoom())return;startGame("rally",selLevel);};
 $("rulesBtn").onclick=()=>{seClick();$("rulesModal").classList.add("on");};
 $("rulesCloseBtn").onclick=()=>{seClick();$("rulesModal").classList.remove("on");};
 $("againBtn").onclick=()=>{
   seClick();
-  if(G&&G.mode==="online"&&NET){
+  if(G&&G.mode==="online"){
+    if(!NET){showOnlineBanner("部屋は閉じています。",true);return;}
+    netTouch();
     if(NET.role==="host"){netSend("start",{pointId:1,server:"host",name:NET.myName});netStartMatch();}
-    else{netSend("rematch",{name:NET.myName});showOnlineBanner("相手の開始を待っています…",false);}
+    else{netSend("rematch",{name:NET.myName});
+      showOnlineBanner("再戦を申し込みました。相手の開始を待っています…",false);}
     return;
   }
   startGame(G.mode,G.level);
 };
-$("toTitleBtn").onclick=()=>{
-  seClick();stopBGM();netDisconnect();if(G)G.phase="title";$("hintBar").style.display="none";
+/* 退室＝部屋を閉じる。相手へleaveを送ってからタイトルへ戻る。 */
+function leaveRoomToTitle(message){
+  if(NET){netSend("leave",{name:NET.myName});netDisconnect();}
+  stopBGM();hideOnlineBanner();
+  if(G)G.phase="title";
   $("resultScreen").classList.remove("on");$("titleScreen").classList.add("on");
+  $("hud").style.display="none";$("hintBar").style.display="none";
   if(soundOn)startBGM("title");
-  refreshBest();
-};
+  refreshBest();refreshOnlineUI();
+  if(message)setOnlineStatus(message);
+}
+$("toTitleBtn").onclick=()=>{seClick();leaveRoomToTitle(
+  G&&G.mode==="online"?"退室して部屋を閉じました。":null);};
 function refreshBest(){
   const best=+(store.get("wasitsuBest")||0);
   $("bestLabel").textContent=best>0?"（ベスト "+best+" 回）":"";
 }
+let inviteRoom=null,inviteHostName=null;
 $("startScreen").addEventListener("pointerdown",()=>{
   safeAudio();   /* 音声アンロック */
   $("startScreen").classList.remove("on");
   $("titleScreen").classList.add("on");
   if(soundOn){shamisen(587,0.08);shamisen(880,0.07,0.12);startBGM("title");}
+  if(inviteRoom)setTimeout(()=>$("onlineCard").scrollIntoView({behavior:"smooth",block:"center"}),60);
 },{once:true});
 $("onlineNameInput").value=cleanPlayerName(store.get("wasitsuOnlineName")||"");
-$("onlineNameInput").addEventListener("change",currentOnlineName);
+$("onlineNameInput").addEventListener("change",()=>{
+  const name=currentOnlineName();
+  if(NET){NET.myName=name;netTouch();netSend("name",{name:name});refreshOnlineUI();}
+});
 $("createRoomBtn").onclick=()=>{
   seClick();safeAudio();
+  if(NET)return;
+  inviteRoom=null;inviteHostName=null;$("inviteBanner").style.display="none";
   const code=roomCode();
   $("roomCodeInput").value=code;
-  $("copyInviteBtn").style.display="block";
-  setOnlineStatus("部屋コード "+code+" ：接続しています…");
+  setOnlineStatus("部屋番号 "+code+" ：接続しています…");
   netConnect(code,"host");
+  $("waitingPanel").scrollIntoView({behavior:"smooth",block:"center"});
 };
 $("joinRoomBtn").onclick=()=>{
   seClick();safeAudio();
+  if(NET)return;
   const code=parseInt($("roomCodeInput").value,10);
-  if(!(code>=100&&code<=999)){setOnlineStatus("3桁のコードを入れてね");return;}
-  $("copyInviteBtn").style.display="none";
-  setOnlineStatus("部屋コード "+code+" ：接続しています…");
-  netConnect(code,"guest");
+  if(!(code>=100&&code<=999)){setOnlineStatus("3桁の部屋番号を入れてね");return;}
+  setOnlineStatus("部屋番号 "+code+" ：接続しています…");
+  netConnect(code,"guest",String(code)===inviteRoom?inviteHostName:null);
+  $("waitingPanel").scrollIntoView({behavior:"smooth",block:"center"});
 };
-$("copyInviteBtn").onclick=async()=>{
-  const code=$("roomCodeInput").value;
-  const url=location.origin+location.pathname+"?room="+code;
+function inviteUrl(){
+  const code=NET?NET.code:$("roomCodeInput").value;
+  const host=NET?NET.myName:currentOnlineName();
+  return buildInviteUrl(location.origin,location.pathname,code,host);
+}
+async function copyInvite(){
+  const url=inviteUrl();
+  netTouch();
   try{await navigator.clipboard.writeText(url);
     $("copyInviteBtn").textContent="🔗 コピー済み！相手に送ってね";
     setTimeout(()=>$("copyInviteBtn").textContent="🔗 招待リンクをコピー",2000);
-  }catch(e){setOnlineStatus("招待リンク: "+url);}
+    return true;
+  }catch(e){setOnlineStatus("招待リンク: "+url);return false;}
+}
+$("copyInviteBtn").onclick=()=>{seClick();copyInvite();};
+$("shareInviteBtn").onclick=async()=>{
+  seClick();netTouch();
+  const url=inviteUrl();
+  const host=NET&&NET.myName?NET.myName+"さんの部屋":"WASITSUOPENの部屋";
+  const text=host+"で対戦しよう！部屋番号 "+(NET?NET.code:"")+"（無操作15分で閉じます）";
+  if(navigator.share){
+    try{await navigator.share({title:"WASITSUOPEN（和室オープン）",text:text,url:url});return;}
+    catch(e){if(e&&e.name==="AbortError")return;}
+  }
+  copyInvite();
 };
-$("onlineTitleBtn").onclick=()=>{
-  seClick();stopBGM();netDisconnect();if(G)G.phase="title";
-  $("resultScreen").classList.remove("on");$("titleScreen").classList.add("on");
-  $("hud").style.display="none";$("hintBar").style.display="none";
-  if(soundOn)startBGM("title");
-  refreshBest();
-};
+$("leaveRoomBtn").onclick=()=>{seClick();leaveRoomToTitle("退室して部屋を閉じました。");};
+$("onlineTitleBtn").onclick=()=>{seClick();leaveRoomToTitle();};
 (function(){
-  try{
-    const room=new URLSearchParams(location.search).get("room");
-    if(room&&/^\d{3}$/.test(room)){
-      $("roomCodeInput").value=room;
-      setOnlineStatus("招待リンクから来たね。「入る」を押して対戦開始！");
-    }
-  }catch(e){}
+  const invite=parseInviteParams(location.search);
+  if(invite.room){
+    inviteRoom=invite.room;inviteHostName=invite.host;
+    $("roomCodeInput").value=invite.room;
+    const banner=$("inviteBanner");
+    banner.textContent=invite.host
+      ?invite.host+"さんの部屋への招待です（部屋番号 "+invite.room+"）。自分の名前を入れて「入室する」を押してね。"
+      :"部屋番号 "+invite.room+" への招待です。自分の名前を入れて「入室する」を押してね。";
+    banner.style.display="block";
+    $("joinRoomBtn").textContent="入室する";
+    setOnlineStatus("招待リンクから来たね。名前を入れて入室しよう！");
+  }
 })();
 refreshBest();
 resize();

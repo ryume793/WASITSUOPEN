@@ -338,7 +338,62 @@ function trajectoryWarpK(netFrac,netTime){
     const mid=(lo+hi)/2;
     if(warpProgress(netTime,mid)>netFrac)lo=mid;else hi=mid;
   }
-  return (lo+hi)/2;
+  /* 前倒しを強くしすぎると、飛翔前半は速く後半は急減速して
+     カクカクした軌道になる。減速の度合い（初速/終速≒3倍まで）に
+     上限を設け、暖簾通過が少し遅れる分は頂点位置で吸収する */
+  return Math.max(-1.15,(lo+hi)/2);
+}
+function warpDerivative(t,k){
+  if(!k)return 1;
+  return k*Math.exp(k*t)/(Math.exp(k)-1);
+}
+/* 飛翔中の高さ。以前は上昇 sin^0.9／下降 v^1.55 の継ぎ接ぎで、
+   頂点直後の加速度が発散し（速度が急に増える）、落下速度も
+   バウンド後の跳ね上がりと釣り合わずカクカクして見えた。
+   上昇・下降とも3次エルミート（頂点で速度0、両端の速度は
+   放物線に近い1.5倍則）にして、速度が連続で加速度も有限にする */
+function flightY(t,y0,apexY,apexT){
+  if(apexT>=1){const u=Math.min(1,t);return y0+(apexY-y0)*(1.5*u-0.5*u*u*u);}
+  if(t<apexT){const u=t/apexT;return y0+(apexY-y0)*(1.5*u-0.5*u*u*u);}
+  const v=Math.min(1,(t-apexT)/Math.max(0.02,1-apexT));
+  return apexY*(1-(1.5*v*v-0.5*v*v*v));
+}
+/* 着地直前の速度ベクトル（解析値）。バウンド後の速度はこれに
+   反発・摩擦の係数を掛けて決めるので、入射速度と無関係な固定値へ
+   跳ぶことがなくなる。オンラインは dur が伸びている分だけ
+   全成分が比例して遅くなり、角度は保たれる */
+function incomingVelocity(o){
+  const dw=warpDerivative(1,o.warpK||0);
+  const amp=sideCurveAmp(o.sideSpin,o.to.z-o.from.z);
+  return {
+    vx:((o.to.x-o.from.x)+amp)/o.dur*dw,
+    vz:(o.to.z-o.from.z)/o.dur*dw,
+    vy:o.apexT>=1?0:-1.5*o.apexY/(Math.max(0.02,1-o.apexT)*o.dur)
+  };
+}
+function softCap(v,cap){return cap*Math.tanh(v/cap);}
+/* バウンド直後の速度と重力。水平成分は入射の42%（アンダーは
+   滑るので72%）を保つため、斜めに打った赤ショットはそのまま斜めに、
+   横回転は入射の横速度＋回転の蹴りで着地から外へ逃げる。
+   縦は反発係数0.55（アンダー0.60）、重力は下降区間の平均加速度に
+   合わせるので、跳ね上がりの高さも入射と釣り合う */
+function bounceVelocity(o){
+  const vi=incomingVelocity(o);
+  const rH=o.underSpin?0.72:0.42;
+  let vx=vi.vx*rH, vz=vi.vz*rH;
+  const speed=Math.hypot(vi.vx,vi.vz);
+  if(o.underSpin){
+    vx+=(o.changeDir||0)*0.16*Math.max(0.3,Math.min(1.1,speed/0.28));
+  }else if(Math.abs(o.sideSpin||0)>0.2){
+    const sign=o.sideSpin<0?-1:1;
+    vz*=1-0.15*spinFactor(o.sideSpin);
+    vx+=sign*0.5*Math.pow(Math.abs(o.sideSpin)-0.2,1.2)
+        *Math.max(0.35,Math.min(1.2,speed/1.0));
+  }
+  const fallT=Math.max(0.02,1-o.apexT)*o.dur;
+  const grav=Math.max(1.5,Math.min(16,Math.abs(vi.vy)/fallT));
+  return {vx:softCap(vx,0.85),vz:softCap(vz,0.85),
+          vy:-vi.vy*(o.underSpin?0.60:0.55),grav,vIn:vi};
 }
 /* 横回転の効き具合 0〜1。弱い弧（|spin|<0.15）は通常ショット扱い、
    紫軌道になる頃（0.35）で約0.4、強い弧（0.65以上）で最大 */
@@ -486,7 +541,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -641,7 +696,7 @@ let NET=null;   /* オンライン対戦の接続状態 */
 const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
 const NET_Y=0.42;
-function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
+function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,grav:5.4,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
      server:mode==="online"?(NET&&NET.role==="host"?"player":"cpu"):"player",
@@ -792,8 +847,12 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   if(shot.fault==="net"){
     b.apexT=1;
   }else if(netFrac>0&&netFrac<1){
-    b.apexT=clamp(netFrac,0.18,0.72);
     if(netFrac>0.72)b.warpK=trajectoryWarpK(netFrac,0.72);
+    /* 頂点は暖簾通過時刻の近くに置くが、遅すぎると下降が急になって
+       真下へ落ちて見えるため0.65まで。頂点が通過より少し前でも、
+       下降初期は緩やかなので暖簾上端（0.52）は越える */
+    const tNet=b.warpK?Math.log(1+netFrac*(Math.exp(b.warpK)-1))/b.warpK:netFrac;
+    b.apexT=clamp(tNet,0.32,0.65);
   }else{
     b.apexT=0.5;   /* 暖簾を越えない横アウト等は中間で頂点 */
   }
@@ -845,7 +904,7 @@ function cpuReturn(){
   if(G.mode!=="rally"&&Math.random()<cpuFaultRate(dist,G.level,G.ball.underSpin,G.ball.speed)){
     const fault=Math.random()<0.5?"net":"out";
     const tx=fault==="out"&&Math.random()<0.5?(Math.random()<0.5?-1.18:1.18):rand(-0.5,0.5);
-    launchShot("cpu",{fault,tx,tz:0.16,peak:fault==="net"?0.32:0.78,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
+    launchShot("cpu",{fault,tx,tz:0.16,peak:fault==="net"?0.32:0.78,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.03));
     return;
   }
   /* コース: プレイヤーのラケット位置から遠い側を狙う */
@@ -864,7 +923,7 @@ function cpuReturn(){
      横回転は 0.38 まで、アンダーはギリギリ 0.42 まで狙える */
   const cpuTz=stretched?(sideSpin?rand(0.26,0.37):rand(0.24,0.34)):rand(0.11,0.22);
   if(!under&&!sideSpin&&cpuTz>0.30&&Math.random()<(cpuTz-0.30)/0.04*0.45){
-    launchShot("cpu",{fault:"net",tx,tz:0.16,peak:0.32,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
+    launchShot("cpu",{fault:"net",tx,tz:0.16,peak:0.32,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.03));
     return;
   }
   launchShot("cpu",under
@@ -873,7 +932,7 @@ function cpuReturn(){
       /* 球速の階層: 横回転はアンダー（+0.34）より少し速い程度 */
       dur:sideSpin?speedUp+0.22:speedUp*(1.08-cpuSpeed*0.30),sideSpin,
       speed:sideSpin?cpuSpeed*0.65:cpuSpeed},
-    G.ball.x,G.ball.z,Math.max(G.ball.y,0.26));
+    G.ball.x,G.ball.z,Math.max(G.ball.y,0.03));
 }
 const FAULT_MSG={
   net:["カーテンに引っかかった！","ネット代わりのカーテンに…"],
@@ -942,6 +1001,25 @@ function faultPoint(hitter,fault){
 function spawnParticles(x,z,y,color,n){
   for(let i=0;i<n;i++)G.particles.push({x,z,y,vx:rand(-0.5,0.5),vz:rand(-0.2,0.2),vy:rand(0.2,0.9),life:rand(0.4,0.9),color,size:rand(2,5)});
 }
+/* バウンド後／落下中の物理積分。細かく刻んで（最大4ms）半陰的
+   オイラーで進めるので、フレーム落ちでも軌道が跳ばない。
+   水平速度は空気抵抗で連続的に減衰し（空中0.30/s、転がり1.1/s）、
+   以前のようにバウンドの瞬間だけ階段状に減速しない */
+function stepBallBounce(dt){
+  const b=G.ball;
+  const n=Math.max(1,Math.ceil(dt/0.004)),h=dt/n;
+  for(let i=0;i<n;i++){
+    const drag=Math.exp(-(b.y>0.005?0.30:1.1)*h);
+    b.vx*=drag;b.vz*=drag;
+    b.vy-=(b.grav||5.4)*h;
+    b.x+=b.vx*h;b.z+=b.vz*h;b.y+=b.vy*h;
+    if(b.y<=0){
+      b.y=0;
+      if(b.vy<-0.55){seBounce();b.vy=-b.vy*0.45;b.vx*=0.92;b.vz*=0.92;}
+      else b.vy=0;   /* 低い跳ねは転がりへ移行 */
+    }
+  }
+}
 /* ================= 更新 ================= */
 function update(dt){
   if(!G)return;
@@ -977,9 +1055,7 @@ function update(dt){
   if(G.pointTimer>0){
     G.pointTimer-=dt;
     const db=G.ball;   /* ポイント間もネット球の落下だけは続ける */
-    if(db.mode==="drop"){db.rotX+=dt*5;db.x+=db.vx*dt;db.z+=db.vz*dt;db.y+=db.vy*dt;
-      db.vy-=5.4*(G.mode==="online"?ONLINE_BOUNCE_TIME*ONLINE_BOUNCE_TIME:1)*dt;
-      if(db.y<=0){db.y=0;db.vy=Math.abs(db.vy)>0.7?Math.abs(db.vy)*0.42:0;db.vz*=0.8;db.vx*=0.8;}}
+    if(db.mode==="drop"){db.rotX+=dt*5;stepBallBounce(dt);}
     if(G.pointTimer<=0)beginPoint();
     return;
   }
@@ -993,13 +1069,13 @@ function update(dt){
        CPUの返球ライン（z=0.87）へ届くまでの時間で逃げ量を見積もる */
     let intercept=b.x;
     if(b.to){
-      if(b.underSpin)intercept=b.to.x+(b.to.x-(b.from?b.from.x:0))*0.18+sideBounceVx(b.sideSpin)*0.35;
-      else{
-        const vxEst=bounceVx(b.sideSpin,b.to.x-(b.from?b.from.x:0),b.to.x,b.to.z,1,1,1,b.to.z-(b.from?b.from.z:0.1));
-        const vzEst=Math.max(0.1,Math.abs(bounceVz(b.sideSpin,1,1)));
-        const tEst=clamp(Math.max(0.16,(0.87-b.to.z)/vzEst),0.16,0.95);
-        intercept=b.to.x+vxEst*tEst;
-      }
+      const bvEst=bounceVelocity({from:b.from||{x:0,z:0.1},to:b.to,sideSpin:b.sideSpin,
+        underSpin:b.underSpin,changeDir:b.changeDir,dur:b.dur,warpK:b.warpK||0,
+        apexY:b.apexY||0.7,apexT:b.apexT==null?0.5:b.apexT});
+      const vzEst=Math.max(0.08,Math.abs(bvEst.vz));
+      const tEst=clamp(Math.max(0.16,(0.87-b.to.z)/vzEst),0.16,0.95);
+      /* バウンド後の空気抵抗（減衰0.30/s）も見込んだ到達位置 */
+      intercept=b.to.x+bvEst.vx*(1-Math.exp(-0.30*tEst))/0.30;
     }
     /* 横に振られたら畳の線の外まで踏み出して追う */
     cpuTarget=b.underSpin?clamp(intercept,-1.1,1.1)   // アンダースピンは浅い球に前に詰める（それでも届きにくい）
@@ -1013,7 +1089,10 @@ function update(dt){
   if(G.mode!=="online"){
     let cpuZTarget=1.03;
     if(b.hitter==="player"&&(b.mode==="fly"||b.mode==="bounce")&&b.to&&!b.fault){
-      cpuZTarget=b.underSpin?0.94:clamp(b.to.z+0.10,1.03,1.16);
+      /* バウンド後の球は入射速度なりに減速するので、浅い球は
+         奥で待たず前に詰めて受ける */
+      cpuZTarget=b.underSpin?clamp(b.to.z+0.30,0.82,0.94)
+        :clamp(b.to.z+0.16,0.92,1.16);
     }
     G.cpuZ+=clamp(cpuZTarget-G.cpuZ,-0.55*dt,0.55*dt);
   }
@@ -1028,7 +1107,7 @@ function update(dt){
     b.rotY+=dt*b.sideSpin*13;
     b.t+=dt/b.dur;
     const t=Math.min(b.t,1);
-    /* 浅い球は進行度を前倒しし、暖簾通過後の下降時間を確保する
+    /* 浅い球は進行度を少し前倒しし、暖簾通過後の下降時間を確保する
        （真下へ落ちて見えるのを防ぐ。落下時刻と落下地点は不変） */
     const prog=warpProgress(t,b.warpK||0);
     /* 横回転で飛翔が横に曲がる（落下地点は変わらず、後半ほど曲がる）。
@@ -1036,48 +1115,50 @@ function update(dt){
     b.x=flightCurveX(b.from.x,b.to.x,b.sideSpin,b.to.z-b.from.z,prog);
     b.z=lerp(b.from.z,b.to.z,prog);
     const apexT=b.apexT==null?b.netT:b.apexT;
-    if(t<apexT){const u=t/apexT;b.y=lerp(b.from.y,b.apexY,Math.pow(Math.sin(u*Math.PI/2),0.9));}
-    else{const v=(t-apexT)/Math.max(0.02,1-apexT);b.y=b.apexY*Math.max(0,1-Math.pow(v,1.55));}
+    b.y=flightY(t,b.from.y,b.apexY,apexT);
     b.trail.push({x:b.x,z:b.z,y:b.y});if(b.trail.length>22)b.trail.shift();
     if(b.t>=1){
-      if(b.fault){const dropScale=G.mode==="online"?ONLINE_BOUNCE_TIME:1;
-        b.mode="drop";b.vy=0.4*dropScale;b.vx=rand(-0.25,0.25)*dropScale;
-        b.vz=(b.hitter==="player"?-0.34:0.34)*dropScale;
-        if(b.fault==="net"&&G){G.norenSwing=1;G.norenHitX=b.x;}faultPoint(b.hitter,b.fault);return;}
-      /* バウンドして受け手へ */
-      b.mode="bounce";b.y=0;b.bouncedAt=G.time;seBounce();
-      spawnParticles(b.x,b.z,0.03,"#d9c9a3",6);
-      const dir=b.hitter==="player"?1:-1;
-      const vzScale=G.mode==="online"?ONLINE_BOUNCE_VZ:1;   /* オンラインはバウンド後も比例して余裕を */
-      const vyScale=G.mode==="online"?ONLINE_BOUNCE_TIME:1;
-      if(b.underSpin){
-        /* ドロップショット: 落ちた後は少し跳ねて（頂点y約0.22、ボール半径より
-           はっきり上）から、低く滑りながら横へ変化する（返球可能）。
-           以前はvy=1.08で頂点y約0.11しかなく、跳ねずに滑って見えた */
-        b.vz=dir*0.44*vzScale;b.vx=((b.to.x-b.from.x)*0.10+b.changeDir*0.24)*vyScale;b.vy=1.55*vyScale;
-      }else{
-        /* 横回転はバウンド後に横へ強く逃げる。bounceVx が遠近投影で
-           中央へ寄って見える分も補うので、画面上でも斜め奥へ逃げ続ける。
-           横跳ね成分はvzと同じ尺度で縮めるので、オンラインでも逃げる
-           角度・量がオフラインと一致する（受信側も sideSpin から再現可能） */
-        b.vz=bounceVz(b.sideSpin,dir,vzScale);b.vx=bounceVx(b.sideSpin,b.to.x-b.from.x,b.x,b.z,dir,vzScale,vyScale,b.to.z-b.from.z);b.vy=1.28*vyScale;
+      /* フレームの余り時間はバウンド後の動きへ繰り越す（着地で
+         一瞬止まって見えるのを防ぐ） */
+      const excess=Math.min(0.05,(b.t-1)*b.dur);
+      const bv=bounceVelocity({from:b.from,to:b.to,sideSpin:b.sideSpin,
+        underSpin:b.underSpin,changeDir:b.changeDir,dur:b.dur,warpK:b.warpK||0,
+        apexY:b.apexY,apexT});
+      b.grav=bv.grav;
+      if(b.fault){
+        /* ネット球は暖簾に当たって入射速度なりに跳ね返り落ちる。
+           アウト球はそのまま着地して転がる */
+        b.mode="drop";
+        if(b.fault==="net"){
+          b.vx=bv.vIn.vx*0.25;b.vz=-bv.vIn.vz*0.30;b.vy=0;
+          G.norenSwing=1;G.norenHitX=b.x;
+        }else{b.vx=bv.vx;b.vz=bv.vz;b.vy=bv.vy;b.y=0;}
+        stepBallBounce(excess);
+        faultPoint(b.hitter,b.fault);return;
       }
+      /* バウンドして受け手へ。速度は入射ベクトルから反発・摩擦で
+         決まるので、斜めの球は斜めに、横回転は外へ逃げて続く */
+      b.mode="bounce";b.y=0;b.bouncedAt=G.time-excess;seBounce();
+      spawnParticles(b.x,b.z,0.03,"#d9c9a3",6);
+      b.vx=bv.vx;b.vz=bv.vz;b.vy=bv.vy;
+      stepBallBounce(excess);
     }
     return;
   }
   if(b.mode==="bounce"||b.mode==="drop"){
     const rdir2=b.hitter==="player"?1:-1;
     b.rotX+=dt*(b.underSpin?-7:6)*rdir2;b.rotY+=dt*b.sideSpin*10;
-    b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;
-    b.vy-=5.4*(G.mode==="online"?ONLINE_BOUNCE_TIME*ONLINE_BOUNCE_TIME:1)*dt;
-    if(b.y<=0){b.y=0;if(Math.abs(b.vy)>0.7)seBounce();
-      if(b.underSpin){b.vy=Math.abs(b.vy)*0.42;b.vz*=0.86;b.vx*=0.9;}   // 低く跳ねて滑り続ける
-      else{b.vy=Math.abs(b.vy)*0.45;b.vz*=0.92;}}
+    stepBallBounce(dt);
+    /* 軌道リボンはバウンド後も球についてくる（着地で凍らない） */
+    b.trail.push({x:b.x,z:b.z,y:b.y});if(b.trail.length>22)b.trail.shift();
     if(b.mode==="drop")return;
-    /* CPU返球判定: 必ずバウンド後。深い球（落下地点z>0.87）はバウンドした
-       フレームで即返球するとノーバウンドに見えるため、バウンド後0.16秒
-       （ライジングで跳ね上がるまで）待ってから返す */
-    if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&b.z>0.87&&G.time-b.bouncedAt>=0.16){
+    /* CPU返球判定: 必ずバウンド後。深い球はバウンドしたフレームで
+       即返球するとノーバウンドに見えるため、バウンド後0.16秒
+       （ライジングで跳ね上がるまで）待つ。浅い球はバウンド後に
+       減速して奥まで来ないので、詰めた位置か0.55秒経過で受ける */
+    const sinceBounce=G.time-b.bouncedAt;
+    if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&sinceBounce>=0.16
+       &&(b.z>0.87||b.z>=G.cpuZ-0.20||sinceBounce>=0.55)){
       b.cpuTried=true;
       const dist=Math.abs(b.x-G.cpuX);
       if(G.mode==="rally"||cpuCanReach(dist,G.level,b.underSpin,b.speed)){
@@ -1231,7 +1312,7 @@ function tryFlick(p,isRelease){
   if(jt.label==="PERFECT!"&&!shot.fault){sePerfect();spawnParticles(b.x,b.z,b.y,"#ffd54f",14);}
   if(!shot.fault)seShot(shot,fi.sideSpin);
   G.rally++;updateHUD();rallyCheer();
-  launchShot("player",shot,b.x,b.z,Math.max(b.y,0.22));
+  launchShot("player",shot,b.x,b.z,Math.max(b.y,0.03));
 }
 /* ================= 描画 ================= */
 function proj(x,z,y){
@@ -1973,9 +2054,14 @@ function doApplyRemoteShot(m){
   G.awaitPoint=false;G.claimWait=0;hideOnlineBanner();
   const loc=convertShot(m.shot,m.from,NET.role);
   loc.shot._durScaled=true;   /* 送信側で既にゆっくりにしてある */
-  G.cpuX=loc.from.x;G.oppTargetX=loc.from.x;
-  G.cpuZ=clamp(loc.from.z+0.06,0.90,1.16);   /* 相手ラケットを打点の深さに合わせる */
-  launchShot("cpu",loc.shot,loc.from.x,loc.from.z,loc.from.y);
+  /* 遅延で相手の打点とこちらの球位置がずれていても、球が跳ばないよう
+     現在の球位置から打ち返す（落下地点は送信側の判定通り） */
+  const cur=G.ball;
+  const from=(cur.mode==="bounce"||cur.mode==="fly")
+    ?{x:cur.x,z:cur.z,y:Math.max(cur.y,0.03)}:loc.from;
+  G.cpuX=from.x;G.oppTargetX=from.x;
+  G.cpuZ=clamp(from.z+0.06,0.90,1.16);   /* 相手ラケットを打点の深さに合わせる */
+  launchShot("cpu",loc.shot,from.x,from.z,from.y);
   G.ball.changeDir=(NET.role==="guest"?-1:1)*(m.changeDir||0);
   G.ball.spin=m.spin||0;
 }

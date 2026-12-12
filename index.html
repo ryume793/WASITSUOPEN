@@ -899,9 +899,12 @@ function cpuReturn(){
   /* 返球は必ず球の位置から。以前は G.cpuX から打っていたため、右奥へ
      曲がって逃げた球がバウンド後に相手（ラケット）方向へ跳んで見えた。
      ラケット側を球へ寄せて（踏み込んで）打つ */
-  G.cpuX=G.ball.x;G.cpuZ=Math.max(0.90,Math.min(1.16,G.ball.z+0.06));
+  G.cpuX=G.ball.x;G.cpuZ=Math.max(0.68,Math.min(1.16,G.ball.z+0.06));
   const speedUp=G.mode==="rally"?Math.max(0.44,0.76-G.rally*0.011):lv.shotDur;
-  if(G.mode!=="rally"&&Math.random()<cpuFaultRate(dist,G.level,G.ball.underSpin,G.ball.speed)){
+  /* 浅い球は前に詰めて拾う分、返球ミスも減らす（拾えない・返さないを減らす） */
+  const incomingShallow=G.ball.to&&G.ball.to.z<=0.78;
+  const faultRate=cpuFaultRate(dist,G.level,G.ball.underSpin,G.ball.speed)*(incomingShallow?0.75:1);
+  if(G.mode!=="rally"&&Math.random()<faultRate){
     const fault=Math.random()<0.5?"net":"out";
     const tx=fault==="out"&&Math.random()<0.5?(Math.random()<0.5?-1.18:1.18):rand(-0.5,0.5);
     launchShot("cpu",{fault,tx,tz:0.16,peak:fault==="net"?0.32:0.78,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.03));
@@ -911,23 +914,31 @@ function cpuReturn(){
   const playerCourtX=(G.racketX-0.5)*2;
   const aimSide=playerCourtX>0?-1:1;
   const tx=clamp(aimSide*rand(0.25,0.85)*lv.course+rand(-0.15,0.15),-0.92,0.92);
-  const under=Math.random()<lv.underRate;
-  const sideSpin=!under&&Math.random()<lv.spinRate?rand(0.4,0.95)*(Math.random()<0.5?-1:1):0;
+  /* 浅い球（短いサイドスピン・ドロップ等）は前に詰めて拾い、
+     サイドスピンかドロップ（アンダースピン）で返す。浅い位置から
+     まっすぐ返すとネットしやすいので回転系に寄せる（Umeda指示）。
+     かんたんはドロップ多めで少し鈍く、むつかしいは横回転も多め */
+  const dropRate=G.level==="easy"?0.55:G.level==="hard"?0.45:0.5;
+  const under=incomingShallow?Math.random()<dropRate:Math.random()<lv.underRate;
+  const sideSpin=incomingShallow
+    ?(under?0:rand(0.45,0.9)*aimSide)
+    :(!under&&Math.random()<lv.spinRate?rand(0.4,0.95)*(Math.random()<0.5?-1:1):0);
   seShot({underSpin:under,speed:0},sideSpin);
   /* 深く打たれて追い込まれたら返球は短くなる（→角度で決めるチャンス）。
      余裕がある時は深く、時々速い球も混ぜる */
-  const stretched=dist>0.55||(G.ball.to&&G.ball.to.z>0.90);
+  const stretched=!incomingShallow&&(dist>0.55||(G.ball.to&&G.ball.to.z>0.90));
   const cpuSpeed=clamp(rand(0.3,0.75)+(Math.random()<0.22?0.3:0),0,1);
   /* 狙える浅さの階層（CPU視点では tz が大きいほど手前）:
      通常は tz 0.30 までが安全圏で、それより浅く狙うとネットしやすい。
      横回転は 0.38 まで、アンダーはギリギリ 0.42 まで狙える */
-  const cpuTz=stretched?(sideSpin?rand(0.26,0.37):rand(0.24,0.34)):rand(0.11,0.22);
+  const cpuTz=incomingShallow&&sideSpin?rand(0.27,0.38)
+    :stretched?(sideSpin?rand(0.26,0.37):rand(0.24,0.34)):rand(0.11,0.22);
   if(!under&&!sideSpin&&cpuTz>0.30&&Math.random()<(cpuTz-0.30)/0.04*0.45){
     launchShot("cpu",{fault:"net",tx,tz:0.16,peak:0.32,dur:0.72},G.ball.x,G.ball.z,Math.max(G.ball.y,0.03));
     return;
   }
   launchShot("cpu",under
-    ?{fault:null,tx,tz:rand(0.28,0.40),peak:rand(0.80,0.95),dur:speedUp+0.34,underSpin:true,speed:0.25}
+    ?{fault:null,tx,tz:incomingShallow?rand(0.30,0.42):rand(0.28,0.40),peak:rand(0.80,0.95),dur:speedUp+0.34,underSpin:true,speed:0.25}
     :{fault:null,tx,tz:cpuTz,peak:0.86-cpuSpeed*0.28,
       /* 球速の階層: 横回転はアンダー（+0.34）より少し速い程度 */
       dur:sideSpin?speedUp+0.22:speedUp*(1.08-cpuSpeed*0.30),sideSpin,
@@ -1068,21 +1079,30 @@ function update(dt){
        強い横回転は前進が相対的に遅く横へ長く逃げるため、固定時間ではなく
        CPUの返球ライン（z=0.87）へ届くまでの時間で逃げ量を見積もる */
     let intercept=b.x;
+    /* 浅い球は奥で待たず、着地の少し奥（前に詰めた位置）で拾う。
+       横回転はバウンド後に外へ逃げるので、拾う位置が手前なほど
+       逃げ切る前に捕まえられる */
+    const shallowBall=b.to&&b.to.z<=0.78;
+    const pickupZ=shallowBall?clamp(b.to.z+0.14,0.70,0.88):0.87;
     if(b.to){
       const bvEst=bounceVelocity({from:b.from||{x:0,z:0.1},to:b.to,sideSpin:b.sideSpin,
         underSpin:b.underSpin,changeDir:b.changeDir,dur:b.dur,warpK:b.warpK||0,
         apexY:b.apexY||0.7,apexT:b.apexT==null?0.5:b.apexT});
       const vzEst=Math.max(0.08,Math.abs(bvEst.vz));
-      const tEst=clamp(Math.max(0.16,(0.87-b.to.z)/vzEst),0.16,0.95);
+      const tEst=clamp(Math.max(0.16,(pickupZ-b.to.z)/vzEst),0.16,0.95);
       /* バウンド後の空気抵抗（減衰0.30/s）も見込んだ到達位置 */
       intercept=b.to.x+bvEst.vx*(1-Math.exp(-0.30*tEst))/0.30;
     }
     /* 横に振られたら畳の線の外まで踏み出して追う */
-    cpuTarget=b.underSpin?clamp(intercept,-1.1,1.1)   // アンダースピンは浅い球に前に詰める（それでも届きにくい）
+    cpuTarget=shallowBall?clamp(intercept,-1.35,1.35)
+      :b.underSpin?clamp(intercept,-1.1,1.1)
       :clamp(intercept+Math.sign(intercept)*Math.max(0,Math.abs(intercept)-0.68)*0.55,-1.32,1.32);
   }
   if(G.mode==="online")cpuTarget=G.oppTargetX||0;
-  const spd=G.mode==="online"?2.4:lv.cpuSpeed*(G.mode==="rally"?1.7:1);
+  /* 浅い球には一歩目を速く前に出る（かんたんは少し鈍い） */
+  const stepIn=(b.hitter==="player"&&b.to&&b.to.z<=0.78&&(b.mode==="fly"||b.mode==="bounce"))
+    ?(G.level==="easy"?1.05:G.level==="hard"?1.35:1.18):1;
+  const spd=G.mode==="online"?2.4:lv.cpuSpeed*(G.mode==="rally"?1.7:1)*stepIn;
   G.cpuX+=clamp(cpuTarget-G.cpuX,-spd*dt,spd*dt);
   /* 相手の前後位置: 深い球には下がってバウンド後に返し、浅いドロップには詰める。
      オンラインは受信した打点で cpuZ を合わせるので、ここでは動かさない */
@@ -1091,10 +1111,15 @@ function update(dt){
     if(b.hitter==="player"&&(b.mode==="fly"||b.mode==="bounce")&&b.to&&!b.fault){
       /* バウンド後の球は入射速度なりに減速するので、浅い球は
          奥で待たず前に詰めて受ける */
-      cpuZTarget=b.underSpin?clamp(b.to.z+0.30,0.82,0.94)
+      /* 浅い球（短いサイドスピン・ドロップ）には着地のすぐ奥まで
+         前に詰める。深い球は従来通り下がって受ける */
+      cpuZTarget=b.to.z<=0.78?clamp(b.to.z+0.12,0.70,0.90)
+        :b.underSpin?clamp(b.to.z+0.30,0.82,0.94)
         :clamp(b.to.z+0.16,0.92,1.16);
     }
-    G.cpuZ+=clamp(cpuZTarget-G.cpuZ,-0.55*dt,0.55*dt);
+    const zSpd=(b.hitter==="player"&&b.to&&b.to.z<=0.78&&(b.mode==="fly"||b.mode==="bounce"))
+      ?(G.level==="easy"?0.70:G.level==="hard"?1.10:0.90):0.55;
+    G.cpuZ+=clamp(cpuZTarget-G.cpuZ,-zSpd*dt,zSpd*dt);
   }
   G.cpuStep+=Math.abs(G.cpuX-G.cpuPrevX)*9+dt*1.6;G.cpuPrevX=G.cpuX;
   if(b.mode==="oppHold"){b.x=G.cpuX;b.z=0.96;b.y=0.32+Math.abs(Math.sin(G.time*6))*0.08;b.rotX+=dt*2;return;}
@@ -1157,14 +1182,21 @@ function update(dt){
        （ライジングで跳ね上がるまで）待つ。浅い球はバウンド後に
        減速して奥まで来ないので、詰めた位置か0.55秒経過で受ける */
     const sinceBounce=G.time-b.bouncedAt;
+    /* 浅い球は詰めた位置で早めに拾う。判定は1回きりにしない:
+       最初の判定で届かなくても、球がまだ打てる範囲にいる間は
+       追いついて返せる（以前は1回届かないと二度と試みず、
+       短いサイドスピンを打ち返してくれないことが多かった） */
+    const shallowIn=b.to&&b.to.z<=0.78;
     if(G.mode!=="online"&&b.hitter==="player"&&!b.cpuTried&&sinceBounce>=0.16
-       &&(b.z>0.87||b.z>=G.cpuZ-0.20||sinceBounce>=0.55)){
-      b.cpuTried=true;
+       &&(b.z>0.87||b.z>=G.cpuZ-0.20||sinceBounce>=(shallowIn?0.40:0.55))){
       const dist=Math.abs(b.x-G.cpuX);
       if(G.mode==="rally"||cpuCanReach(dist,G.level,b.underSpin,b.speed)){
+        b.cpuTried=true;
         G.rally++;updateHUD();rallyCheer();cpuReturn();
+      }else if(b.z>1.04||sinceBounce>0.70){
+        b.cpuTried=true;   /* もう追いつけない。抜けてウィナー */
       }
-      /* 届かなければそのまま抜けてウィナー */
+      /* まだ追える間は cpuTried を立てず、次フレームも判定する */
     }
     /* 球が止まってしまったら打った側のポイント（進行停止防止） */
     if(b.mode==="bounce"&&G.time-b.bouncedAt>2.4&&Math.abs(b.vz)<0.08&&b.y<=0.01){

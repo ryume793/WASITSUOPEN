@@ -1721,76 +1721,6 @@ function drawRoom(t){
   [[-1,0,1,0],[-1,1,1,1]].forEach(l=>{const a=proj(l[0],l[1],0),b=proj(l[2],l[3],0);
     ctx.beginPath();ctx.moveTo(a.x,a.floorY);ctx.lineTo(b.x,b.floorY);ctx.stroke();});
 }
-/* 椅子は横向きで向かい合わせ（背もたれが外側、座面がコート中央を向く） */
-function drawChair(side){
-  const base=proj(side*1.22,0.5,0),s=base.s*(W/400+0.55);
-  const dir=-side;                       // 中央を向く方向
-  const cx=base.x,floorY=base.y;
-  const seatY=floorY-38*s,backTop=floorY-104*s;
-  const backX=cx-dir*30*s;               // 背もたれ（外側）
-  const frontX=cx+dir*34*s;              // 座面前端（中央側）
-  ctx.fillStyle="rgba(0,0,0,.22)";ctx.beginPath();
-  ctx.ellipse(cx,floorY+5,52*s,9*s,0,0,Math.PI*2);ctx.fill();
-  const wood=(x0,y0,x1,y1)=>{const g=ctx.createLinearGradient(x0,y0,x1,y1);
-    g.addColorStop(0,"#a9743f");g.addColorStop(0.5,"#8a5a33");g.addColorStop(1,"#6e4423");return g;};
-  const grainV=(gx,gy,gh)=>{ctx.strokeStyle="rgba(70,42,18,.45)";ctx.lineWidth=1.1*s;
-    ctx.beginPath();ctx.moveTo(gx,gy+2*s);
-    ctx.quadraticCurveTo(gx+1.6*s,gy+gh/2,gx,gy+gh-2*s);ctx.stroke();};
-  /* 後ろ脚（背もたれと一体で上まで伸びる） */
-  ctx.fillStyle=wood(backX,backTop,backX+dir*10*s,floorY);
-  ctx.fillRect(Math.min(backX,backX+dir*10*s),backTop,10*s,floorY-backTop);
-  grainV(backX+dir*5*s,backTop,floorY-backTop);
-  /* 背もたれの横桟（横向きなので厚みのある板として見える） */
-  ctx.fillStyle=wood(backX,backTop,backX+dir*16*s,backTop);
-  ctx.fillRect(Math.min(backX,backX+dir*16*s),backTop,16*s,12*s);
-  ctx.fillRect(Math.min(backX,backX+dir*14*s),backTop+26*s,14*s,9*s);
-  ctx.fillStyle="rgba(255,230,190,.35)";
-  ctx.fillRect(Math.min(backX,backX+dir*16*s),backTop,16*s,3*s);
-  /* 籐編みの背板（桟の間） */
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(Math.min(backX+dir*2*s,backX+dir*13*s),backTop+13*s,11*s,12*s);ctx.clip();
-  ctx.fillStyle="#c9a15e";ctx.fillRect(backX-dir*4*s,backTop+12*s,dir*20*s,14*s);
-  ctx.strokeStyle="rgba(122,84,36,.8)";ctx.lineWidth=1.3*s;
-  for(let i=-2;i<5;i++){
-    ctx.beginPath();ctx.moveTo(backX+dir*i*4*s,backTop+12*s);ctx.lineTo(backX+dir*(i*4+7)*s,backTop+26*s);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(backX+dir*i*4*s,backTop+26*s);ctx.lineTo(backX+dir*(i*4+7)*s,backTop+12*s);ctx.stroke();
-  }
-  ctx.restore();
-  /* 肘掛け（背もたれから中央側へ水平に） */
-  const armY=floorY-62*s;
-  ctx.fillStyle=wood(backX,armY,frontX,armY);
-  ctx.fillRect(Math.min(backX,frontX-dir*4*s),armY,Math.abs(frontX-backX)+4*s,8*s);
-  ctx.fillStyle="rgba(255,230,190,.30)";
-  ctx.fillRect(Math.min(backX,frontX-dir*4*s),armY,Math.abs(frontX-backX)+4*s,2.4*s);
-  /* 肘掛けの支柱（前） */
-  ctx.fillStyle="#7a4a24";
-  ctx.fillRect(Math.min(frontX-dir*8*s,frontX-dir*1*s),armY+8*s,7*s,seatY-armY-8*s);
-  /* 籐編みの座面（背もたれから中央へ、少し奥行きのある台形） */
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(backX+dir*4*s,seatY-7*s);
-  ctx.lineTo(frontX,seatY-3*s);
-  ctx.lineTo(frontX-dir*3*s,seatY+8*s);
-  ctx.lineTo(backX+dir*6*s,seatY+6*s);
-  ctx.closePath();
-  ctx.fillStyle="#c9a15e";ctx.fill();ctx.clip();
-  ctx.strokeStyle="rgba(122,84,36,.75)";ctx.lineWidth=1.6*s;
-  for(let i=-8;i<14;i++){
-    ctx.beginPath();ctx.moveTo(cx+dir*i*7*s,seatY-10*s);ctx.lineTo(cx+dir*(i*7+11)*s,seatY+10*s);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(cx+dir*i*7*s,seatY+10*s);ctx.lineTo(cx+dir*(i*7+11)*s,seatY-10*s);ctx.stroke();
-  }
-  ctx.restore();
-  ctx.strokeStyle="#6e4423";ctx.lineWidth=2.6*s;
-  ctx.beginPath();ctx.moveTo(backX+dir*4*s,seatY+6*s);ctx.lineTo(frontX-dir*3*s,seatY+8*s);ctx.stroke();
-  /* 前脚と貫 */
-  ctx.fillStyle=wood(frontX,seatY,frontX,floorY);
-  ctx.fillRect(Math.min(frontX-dir*9*s,frontX-dir*1*s),seatY+7*s,8*s,floorY-seatY-7*s);
-  grainV(frontX-dir*5*s,seatY+7*s,floorY-seatY-7*s);
-  ctx.fillStyle="#7a4a24";
-  ctx.fillRect(Math.min(backX+dir*8*s,frontX-dir*8*s),floorY-15*s,
-               Math.abs(frontX-backX)-16*s,5.5*s);
-}
 function drawCurtain(t){
   /* 和風暖簾（提案v5 B案）: 藍色3枚（切れ目2つ）、木の竿、布ループ4つ、
      真ん中に梅家紋（五つ梅鉢）を白抜き。上が広く下が狭い台形
@@ -2053,7 +1983,6 @@ function draw(){
   const t=G?G.time:performance.now()/1000;
   drawRoom(t);
   if(G)drawOpponent(t);
-  drawChair(-1);drawChair(1);
   /* ネットした相手の球が手前に見えないよう、奥側の球は暖簾より先に描く */
   const ballBehind=G&&G.ball.mode!=="idle"&&G.ball.z>0.5;
   if(ballBehind)drawBall();

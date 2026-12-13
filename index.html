@@ -176,7 +176,7 @@ button:disabled{opacity:.45;cursor:default}
   コートは<b>畳1枚分</b>の広さ。畳の端がラインです（8畳の和室の真ん中の畳がコート）。椅子2脚の間に吊るした暖簾がネットで、あなたは手前、相手は奥。自分の視点が高いので、相手は<b>テニスラケットだけ</b>が見えます。
   <h3>操作</h3>
   落下地点は手前寄り。<b>バウンド直後のライジング</b>をフリックでパパンと打ち返します。<b>画面の下端ではなく、少し上で</b>フリックしてください（下端だとホームジェスチャーでアプリが閉じます）。<br>
-  ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>暖簾の上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥を超える位置だとアウト、横も<b>明るい畳の内側だけがイン</b>で、緑の縁に乗るとアウトです（端からほんの少しの微妙なところはイン）。<br>
+  ・打球は<b>指を離した瞬間</b>に発射。<b>離す位置が落下地点</b>です。<b>暖簾の上端より手前（下）で離すとネット</b>です。高い位置で離すほど深く、畳の奥を超える位置だとアウト、横は<b>ボールの端が明るい畳に少しでも重なればイン</b>で、緑の縁の上だけだとアウトです。<br>
   ・フリックの<b>角度と離す位置の左右</b>でコースを打ち分けます（斜めに払うほど横のコース）<br>
   ・<b>速く払うほど球速アップ</b>。ただし速い球は<b>高い打点</b>（ライジングの頂点付近）で打たないと、低い打点ではネットやアウトが増えます。ゆっくり払えばふんわり安全な球です<br>
   ・直線ではなく弧を描いて払うと<b>横回転</b>がかかります。<b>「（」の形</b>（左にふくらむ弧）で払うと球は<b>右に曲がりながら</b>飛んで、バウンド後も<b>右奥へ</b>跳ねます。<b>「）」の形</b>（右にふくらむ弧）なら<b>左曲がり</b>でバウンド後も<b>左奥へ</b>。弧を大きくふくらませるほど強く曲がります。横回転の球は<b>少し遅くなります</b>（アンダースピンよりは少し速い程度）<br>
@@ -189,7 +189,7 @@ button:disabled{opacity:.45;cursor:default}
   ・離す位置が低すぎる／低い打点で速く打ちすぎる → 暖簾に引っかかる<br>
   ・フリックが短く、自分のコート内で離す → その地点にポトッと落ちて「手前」<br>
   ・離す位置が高すぎる／低い打点で力みすぎる → アウト（畳の少し外に落ちます）<br>
-  ・横の明るい部分を超える位置で離す → そのまま外へ飛んでアウト（緑の縁はアウト、微妙なところはイン）<br>
+  ・横の明るい部分にボールの端も届かない位置で離す → そのまま外へ飛んでアウト（緑の縁の上だけでもアウト）<br>
   ポイントが決まった瞬間だけ、「アウト」「ネット」「手前」の文字が判子のように出ます。マッチポイントでは得点版の横に「勝負所」、決まれば中央に「勝負あり」。<br>
   ショットの種類は打球音と軌道の色で分かります（速い球＝赤、横回転＝紫、アンダースピン＝青）。相手も同じミスをします。
   <h3>モード</h3>
@@ -209,19 +209,33 @@ const LEVELS={
   hard:  {label:"むつかしい",cpuSpeed:1.7,  reach:0.54, fault:0.025,shotDur:0.64, course:1.0, spinRate:0.45, underRate:0.28}
 };
 const SIDE_LINE=1;        // 畳そのものの横の端（長辺の外側）
-/* インは明るい畳表の内側だけ。左右の緑の縁（へり、|x| 0.86〜1.0）は
-   アウト。ただし明るい部分の端から画面で約0.5mm（約2px）以内の
-   微妙なところはインにして、明確に隙間ができたらアウトにする。
+/* 投影の縮尺: 手前1.12→奥はその70%（0.784）。奥行きのパースを
+   なだらかにして相手コートを狙いやすくする（提案v5）。proj・逆投影・
+   判定・バウンド補正はすべてこの定数から導く */
+const PROJ_NEAR_S=1.12, PROJ_FAR_S=PROJ_NEAR_S*0.70;
+const PROJ_DS=PROJ_FAR_S-PROJ_NEAR_S;   // 縮尺のz微分（負）
+function projScale(z){ return PROJ_NEAR_S+PROJ_DS*z; }
+/* イン範囲は明るい畳表（|x|<=0.86、z<=1.0）。ボールの端が明るい
+   範囲に少しでも重なればイン、緑の縁（|x| 0.86〜1.0）の上だけで
+   端が境界に接するだけならアウト（Umeda手書きで確定）。
    BRIGHT_Xは描画の縁の内側境界（heriBandのGX(-0.93)=-0.86）と一致 */
 const BRIGHT_X=0.86;
-const LINE_GAP_PX=2;      // 約0.5mm分の許容（微妙なところはイン）
-function lineMarginX(z){  // 画面2pxをコートx単位へ（projの縮尺、W=400基準）
-  const sc=1.12-0.62*Math.max(0,Math.min(1,z==null?0.85:z));
+const LINE_GAP_PX=2;      // 旧API互換（判定には使わない）
+function lineMarginX(z){  // 画面2pxをコートx単位へ（W=400基準）
+  const sc=projScale(Math.max(0,Math.min(1,z==null?0.85:z)));
   return LINE_GAP_PX/(400*0.42*sc);
 }
-function lineMarginZ(){ return LINE_GAP_PX/(800*0.65); }  // 奥行きも画面2px分
-function isInCourt(tx,tz){  // 相手コート側のイン判定（明るい内側＋微妙な許容）
-  return Math.abs(tx)<=BRIGHT_X+lineMarginX(tz)&&tz<=1.0+lineMarginZ();
+function lineMarginZ(){ return LINE_GAP_PX/(800*0.65); }
+/* ボールの見た目の半径をコート単位へ（drawBallの r=lerp(30,11,z)*
+   (W/420+0.35) を W=400/H=800 基準で換算）。判定と見た目を一致させる */
+function ballRadiusPx(z){
+  const zz=Math.max(0,Math.min(1,z==null?0.85:z));
+  return (30+(11-30)*zz)*(400/420+0.35);
+}
+function ballRadiusX(z){ return ballRadiusPx(z)/(400*0.42*projScale(z==null?0.85:z)); }
+function ballRadiusZ(z){ return ballRadiusPx(z)/(800*0.65); }
+function isInCourt(tx,tz){  // 端が明るい範囲に重なればイン（接するだけはアウト）
+  return Math.abs(tx)<BRIGHT_X+ballRadiusX(tz)&&tz<1.0+ballRadiusZ(tz);
 }
 const OUT_MAX_X=1.22, OUT_MAX_Z=1.16;  // アウトの落下地点は畳の少し外まで（画面端まで飛ばない）
 /* バウンド前のフリックは失点ではなく構えとして無視する（打てないだけ）。
@@ -272,11 +286,11 @@ function bounceVx(sideSpin,courseDx,x,z,dir,vzScale,vyScale,courseDz){
   const mag=Math.abs(sideSpin||0);
   if(mag>=0.2){
     const sign=sideSpin<0?-1:1;
-    const s=1.12-0.62*Math.max(0,Math.min(1,z));   /* proj の縮尺 */
+    const s=projScale(Math.max(0,Math.min(1,z)));   /* proj の縮尺 */
     const vz=vz0;
-    /* 画面上の横移動率 vx*s-0.62*x*vz が回転方向へ最低限残る vx。
+    /* 画面上の横移動率 vx*s+PROJ_DS*x*vz が回転方向へ最低限残る vx。
        補正はスピン量に応じて滑らかに効かせ、角度が跳ねないようにする */
-    const need=(sign*0.045*vzScale+0.62*x*vz)/s;
+    const need=(sign*0.045*vzScale-PROJ_DS*x*vz)/s;
     const cap=0.70*vzScale;
     const ramp=Math.max(0,Math.min(1,(mag-0.2)/0.25));
     if(sign>0)vx=Math.max(vx,vx+(Math.min(need,cap)-vx)*ramp);
@@ -291,10 +305,11 @@ function flickCourse(dxPx,dyPx){
   return Math.max(-1.3,Math.min(1.3,c));
 }
 /* 指を離す位置（画面y 0=上〜1=下）→深さ。高く離すほど深い。
-   netY＝カーテンネット上端の画面位置（proj(0,0.5,0.52).y/H≈0.349）。
-   これより手前（下）で離すとネット。outY＝畳の奥の端の画面位置（z=1の床≈0.15）。
+   netY＝暖簾上端（棒）の画面位置（提案v5 B案: 下端=畳真ん中、
+   布の高さ82%で上端≈0.38）。これより手前（下）で離すとネット。
+   outY＝畳の奥の端の画面位置（z=1の床≈0.15）。
    これより上で離すと奥へアウト。見た目通りの判定にする */
-const RELEASE={netY:0.352,outY:0.15,netZ:0.54,outZ:1.0};
+const RELEASE={netY:0.38,outY:0.15,netZ:0.54,outZ:1.0};
 function releaseDepth(releaseY){
   const t=(RELEASE.netY-releaseY)/(RELEASE.netY-RELEASE.outY);
   const tz=RELEASE.netZ+t*(RELEASE.outZ-RELEASE.netZ);
@@ -302,11 +317,11 @@ function releaseDepth(releaseY){
           depth:Math.max(0,Math.min(1,t)),tz};
 }
 /* 指を離した画面位置→コート床面の座標（projの逆投影）。
-   床の画面y=0.80-0.65z、画面x=0.5+x*0.42*(1.12-0.62z)。
+   床の画面y=0.80-0.65z、画面x=0.5+x*0.42*projScale(z)。
    相手コートより横で離せば横アウト、自分のコート内（z<0.5）で
    離せばその地点へ落ちる手前バウンド、という見た目通りの判定用 */
 function releaseCourtX(releaseX,z){
-  const s=1.12-0.62*Math.max(-0.2,Math.min(1.2,z==null?0.85:z));
+  const s=projScale(Math.max(-0.2,Math.min(1.2,z==null?0.85:z)));
   return ((releaseX==null?0.5:releaseX)-0.5)/(0.42*s);
 }
 function releaseCourtZ(releaseY){ return (0.80-(releaseY==null?0.3:releaseY))/0.65; }
@@ -372,13 +387,14 @@ function detectUnderspin(points){
 }
 /* アンダースピンの狙い: 下スワイプの開始地点そのものを落下地点にする。
    画面座標をコート床面の投影（proj）から逆算する:
-     床の画面y = 0.80-0.65*z、画面x = 0.5+x*0.42*(1.12-0.62*z)
+     床の画面y = 0.80-0.65*z、画面x = 0.5+x*0.42*projScale(z)
    開始地点が相手コート内なら、ほぼその場所に落ちる。暖簾際・奥・横へ
-   はみ出した開始地点だけ、安全な範囲（z 0.56〜0.94、|x|<=0.84＝明るい内側）へ寄せる */
+   はみ出した開始地点だけ、安全な範囲（z 0.56〜0.94、|x|<=0.95＝
+   端が明るい畳に重なる範囲内）へ寄せる */
 function underspinTarget(aimX,aimY){
   const tz=Math.max(0.56,Math.min(0.94,(0.80-aimY)/0.65));
-  const s=1.12-0.62*tz;
-  const tx=Math.max(-0.84,Math.min(0.84,((aimX==null?0.5:aimX)-0.5)/(0.42*s)));
+  const s=projScale(tz);
+  const tx=Math.max(-0.95,Math.min(0.95,((aimX==null?0.5:aimX)-0.5)/(0.42*s)));
   return {tx,tz,depth:(tz-0.56)/0.38};
 }
 /* 軌道の時間配分: 浅い落下地点だと暖簾を越えるのが飛翔の終盤になり、
@@ -517,7 +533,7 @@ function judgeShot(dx,baseX,under,opts){
     const uDepth=target.depth;
     tz=target.tz;                              /* 0.56〜0.94: 常にコート内 */
     if(opts.aimX!=null)tx=target.tx;           /* 横も開始地点で狙える */
-    else tx=Math.max(-0.84,Math.min(0.84,tx));
+    else tx=Math.max(-0.95,Math.min(0.95,tx));
     return {fault:null,reason:null,tx,tz,peak:0.72+uDepth*0.18,dur:1.16-speed*0.15,
             depth:uDepth,speed,underSpin:true,risk:0};
   }
@@ -558,11 +574,11 @@ function judgeShot(dx,baseX,under,opts){
     const aimTx=releaseCourtX(opts.releaseX,tz);
     if(Math.abs(aimTx)>BRIGHT_X)tx=aimTx;
   }
-  /* 明るい畳表の内側だけイン。端から約0.5mm以内の微妙なところは
-     イン、明確に隙間ができたらアウト（緑の縁に乗る球もアウト） */
+  /* ボールの端が明るい畳に重なればイン。緑の縁の上だけ（端が
+     境界に接するだけ）ならアウト。深さも同じ基準 */
   if(fault==="out"&&isInCourt(tx,tz))fault=null;
-  if(!fault&&tz>1.0+lineMarginZ()){fault="out";reason="深すぎてアウト";}
-  if(!fault&&Math.abs(tx)>BRIGHT_X+lineMarginX(tz)){fault="out";reason="横にアウト";}
+  if(!fault&&tz>=1.0+ballRadiusZ(tz)){fault="out";reason="深すぎてアウト";}
+  if(!fault&&Math.abs(tx)>=BRIGHT_X+ballRadiusX(tz)){fault="out";reason="横にアウト";}
   /* アウトでも落下地点は畳の少し外まで（画面の端までぶっ飛ばない） */
   tx=Math.max(-OUT_MAX_X,Math.min(OUT_MAX_X,tx));
   tz=Math.min(tz,OUT_MAX_Z);
@@ -680,7 +696,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,BRIGHT_X,lineMarginX,lineMarginZ,isInCourt,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,releaseCourtX,releaseCourtZ,matchPointSide,pointCallText,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,apexHeight,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,ROOM_IDLE_MS,ROOM_CONFLICT_GRACE_MS,ROOM_RECONNECT_GRACE_MS,parseInviteParams,buildInviteUrl,isRoomExpired,roomRemainingMs,sameRoleConflicts,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,BRIGHT_X,PROJ_NEAR_S,PROJ_FAR_S,PROJ_DS,projScale,ballRadiusPx,ballRadiusX,ballRadiusZ,lineMarginX,lineMarginZ,isInCourt,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,releaseCourtX,releaseCourtZ,matchPointSide,pointCallText,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,apexHeight,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,ROOM_IDLE_MS,ROOM_CONFLICT_GRACE_MS,ROOM_RECONNECT_GRACE_MS,parseInviteParams,buildInviteUrl,isRoomExpired,roomRemainingMs,sameRoleConflicts,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -834,7 +850,6 @@ let G=null;
 let NET=null;   /* オンライン対戦の接続状態 */
 const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
-const NET_Y=0.42;
 function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,short:false,vx:0,vz:0,vy:0,grav:5.4,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
@@ -885,7 +900,7 @@ const HINTS=[
   "💡 浅く狙うなら回転を。まっすぐな球は手前でネットしやすい",
   "💡 横回転は遅いけど曲がる。アンダーは一番浅く狙える",
   "💡 速く払うほど速い球。ただし低い打点ではミスが増える",
-  "💡 明るい畳の内側だけイン。緑の縁に乗るとアウト、微妙なところはイン",
+  "💡 ボールの端が明るい畳に重なればイン。緑の縁の上だけはアウト",
   "💡 フリックが短いと手前にポトッと落ちる。しっかり払おう",
   "💡 バウンド前のフリックは構え。慌てずバウンドを待とう",
   "💡 左右に振ると相手が届きにくくなる",
@@ -1015,14 +1030,13 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
     /* アウトの落下は畳の少し外まで。旧版から来た大きな値もここで抑える。
        横アウトは深さをそのまま保ち、指を離した位置の真横の枠外へ
        正確に飛ばす（以前は深さが0.55〜0.98へ寄せられていた） */
-    if(Math.abs(shot.tx)>BRIGHT_X+lineMarginX(shot.tz)){toX=clamp(shot.tx,-OUT_MAX_X,OUT_MAX_X);toZ=clamp(shot.tz,-0.16,OUT_MAX_Z);}
+    if(Math.abs(shot.tx)>=BRIGHT_X+ballRadiusX(shot.tz)){toX=clamp(shot.tx,-OUT_MAX_X,OUT_MAX_X);toZ=clamp(shot.tz,-0.16,OUT_MAX_Z);}
     else if(hitter==="player")toZ=clamp(shot.tz,1.0,OUT_MAX_Z);  // 深いアウトは狙った深さそのまま（隙間の見え方と判定を一致させる）
     else toZ=shot.tz<0?clamp(shot.tz,-0.16,0):1-OUT_MAX_Z;       // 相手の深いアウト（鏡像でtz<0）もそのまま、CPUのフォルトは奥の少し外
   }
   b.from={x:fromX,z:fromZ,y:fromY};b.to={x:toX,z:toZ,y:0};
   b.peak=shot.peak;b.dur=shot.dur;
-  /* 見た目と判定を一致させる: 暖簾上端の高さは NET_Y+0.10=0.52。
-     ネットでない球は暖簾位置(z=0.5)で必ず上端より上を通る弧にする。
+  /* ネットでない球は暖簾位置(z=0.5)で必ず上端（棒）より上を通る弧にする。
      ただし浅い落下地点では、z方向に等速だと暖簾通過が飛翔の終盤になり、
      頂点から真下へ落ちて見える（横アウト等で暖簾を越えない球も、旧実装は
      頂点時刻を98%に丸めていたため同じ見え方になった）。
@@ -1038,7 +1052,7 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
     if(netFrac>0.72)b.warpK=trajectoryWarpK(netFrac,0.72);
     /* 頂点は暖簾通過時刻の近くに置くが、遅すぎると下降が急になって
        真下へ落ちて見えるため0.65まで。頂点が通過より少し前でも、
-       下降初期は緩やかなので暖簾上端（0.52）は越える */
+       下降初期は緩やかなので暖簾上端は越える */
     const tNet=b.warpK?Math.log(1+netFrac*(Math.exp(b.warpK)-1))/b.warpK:netFrac;
     b.apexT=clamp(tNet,0.32,0.65);
   }else{
@@ -1099,7 +1113,7 @@ function cpuReturn(){
   /* コース: プレイヤーのラケット位置から遠い側を狙う */
   const playerCourtX=(G.racketX-0.5)*2;
   const aimSide=playerCourtX>0?-1:1;
-  const tx=clamp(aimSide*rand(0.25,0.85)*lv.course+rand(-0.15,0.15),-0.84,0.84);  // 明るい内側を狙う（緑の縁はアウト）
+  const tx=clamp(aimSide*rand(0.25,0.92)*lv.course+rand(-0.15,0.15),-0.95,0.95);  // 端が明るい畳に重なる範囲まで狙う
   /* 浅い球（短いサイドスピン・ドロップ等）は前に詰めて拾い、
      サイドスピンかドロップ（アンダースピン）で返す。浅い位置から
      まっすぐ返すとネットしやすいので回転系に寄せる（Umeda指示）。
@@ -1550,7 +1564,7 @@ function tryFlick(p,isRelease){
 /* ================= 描画 ================= */
 function proj(x,z,y){
   /* 高い視点から畳1枚を見下ろす投影。z=0手前(自分) z=1奥(相手) x=±1が畳の縁 */
-  const s=lerp(1.12,0.50,z);
+  const s=projScale(z);  /* 奥は手前の70%幅 */
   /* 操作位置を上げる: 畳の手前端は画面の80%まで。下20%はホームバー安全マージン */
   const floorY=lerp(H*0.80,H*0.15,z);
   return {x:W/2+x*(W*0.42)*s,y:floorY-(y||0)*H*0.30*s,s,floorY};
@@ -1778,79 +1792,104 @@ function drawChair(side){
                Math.abs(frontX-backX)-16*s,5.5*s);
 }
 function drawCurtain(t){
-  /* 和風暖簾: 縦の切れ目3つで4枚に分かれた藍染めの布。竿に吊るす */
-  const left=proj(-1.20,0.5,0),right=proj(1.20,0.5,0);
-  const topY=proj(0,0.5,NET_Y+0.10).y;
-  const botBase=proj(0,0.5,0.05).y;
+  /* 和風暖簾（提案v5 B案）: 藍色3枚（切れ目2つ）、木の竿、布ループ4つ、
+     真ん中に梅家紋（五つ梅鉢）を白抜き。上が広く下が狭い台形
+     （上端は下端より約24%広く、切れ目は下ほど内側に寄る）。
+     下端は畳の奥行き真ん中（z=0.5の床）で両コートが平等に見え、
+     布の高さは82%案（画面高の約9.8%）。棒と布の隙間なし */
+  const botY=proj(0,0.5,0).floorY;
+  const clothH=H*0.098;
+  const topY=botY-clothH;
+  const botHalf=proj(1,0.5,0).x-W/2;      // 下端は畳真ん中の幅
+  const topHalf=botHalf*1.24;             // 上端は約24%広い
   const swing=G?G.norenSwing||0:0, hitX=G?G.norenHitX||0:0;
+  const nx=(u,tt)=>W/2+u*(topHalf+(botHalf-topHalf)*tt);
+  const ny=tt=>topY+clothH*tt;
   /* 畳に落ちる暖簾の影 */
   ctx.fillStyle="rgba(50,60,30,.20)";
-  ctx.beginPath();ctx.ellipse(W/2,botBase+10*safeS(),(right.x-left.x)*0.48,12*safeS(),0,0,Math.PI*2);ctx.fill();
-  /* 竹の竿 */
-  ctx.strokeStyle="#8a6a3b";ctx.lineWidth=5;ctx.lineCap="round";
-  ctx.beginPath();ctx.moveTo(left.x-8,topY-7);ctx.lineTo(right.x+8,topY-7);ctx.stroke();
-  ctx.strokeStyle="rgba(60,40,18,.55)";ctx.lineWidth=1.6;
-  for(let i=1;i<7;i++){const gx=lerp(left.x,right.x,i/7);
-    ctx.beginPath();ctx.moveTo(gx,topY-10);ctx.lineTo(gx,topY-4);ctx.stroke();}
-  const panels=4,gap=7;                       // 切れ目3つ
-  const pw=(right.x-left.x-gap*(panels-1))/panels;
+  ctx.beginPath();ctx.ellipse(W/2,botY+10*safeS(),botHalf*0.98,12*safeS(),0,0,Math.PI*2);ctx.fill();
+  const panels=3;
   for(let i=0;i<panels;i++){
-    const x0=left.x+i*(pw+gap),x1=x0+pw,cx=(x0+x1)/2;
-    const courtX=lerp(-1.2,1.2,(cx-left.x)/(right.x-left.x));
+    const u0=-1+i*(2/panels),u1=-1+(i+1)*(2/panels),g=0.012;
+    const courtX=(u0+u1)/2;
     const hitK=Math.exp(-Math.pow((courtX-hitX)*1.6,2));       // 当たった場所ほど大きく揺れる
     const sway=Math.sin(t*1.7+i*1.9)*2.2
       +Math.sin((1-swing)*14+i)*16*swing*hitK;                 // 球が当たるとはためく
     const hemLift=Math.abs(Math.sin((1-swing)*11+i*0.7))*13*swing*hitK;
-    const sag=Math.sin(Math.PI*(i+0.5)/panels)*4;
-    const hemY=botBase+Math.sin(t*2.1+i*2.3)*2.4-hemLift;
-    /* 藍染めの布（縦グラデーション＋ドレープの明暗） */
-    const grad=ctx.createLinearGradient(x0,topY,x1,topY);
+    const hemY=botY+Math.sin(t*2.1+i*2.3)*2.4-hemLift;
+    /* 台形の布: 上端は固定、下へ行くほど揺れが増える */
+    const px=(u,tt)=>nx(u,tt)+sway*tt;
+    const py=tt=>tt>=1?hemY:ny(tt);
+    const path=()=>{
+      ctx.beginPath();
+      ctx.moveTo(px(u0+g,0),topY);
+      ctx.lineTo(px(u1-g,0),topY);
+      ctx.quadraticCurveTo(px(u1-g,0.55),ny(0.55),px(u1-g,1),hemY);
+      ctx.quadraticCurveTo(px((u0+u1)/2,1),hemY+5,px(u0+g,1),hemY);
+      ctx.quadraticCurveTo(px(u0+g,0.55),ny(0.55),px(u0+g,0),topY);
+      ctx.closePath();
+    };
+    const grad=ctx.createLinearGradient(px(u0,0),topY,px(u1,0),topY);
     grad.addColorStop(0,"#1d3a5f");grad.addColorStop(0.35,"#2c5484");
     grad.addColorStop(0.62,"#22476e");grad.addColorStop(1,"#18304f");
-    ctx.fillStyle=grad;
-    ctx.beginPath();
-    ctx.moveTo(x0,topY+sag*0.3);
-    ctx.lineTo(x1,topY+sag*0.3);
-    ctx.quadraticCurveTo(x1+sway*0.7,(topY+hemY)/2,x1+sway,hemY);
-    ctx.quadraticCurveTo(cx+sway,hemY+5,x0+sway,hemY);
-    ctx.quadraticCurveTo(x0+sway*0.7,(topY+hemY)/2,x0,topY+sag*0.3);
-    ctx.fill();
-    /* 麻の葉風の白い模様（控えめに） */
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x0,topY+sag*0.3);ctx.lineTo(x1,topY+sag*0.3);
-    ctx.quadraticCurveTo(x1+sway*0.7,(topY+hemY)/2,x1+sway,hemY);
-    ctx.quadraticCurveTo(cx+sway,hemY+5,x0+sway,hemY);
-    ctx.quadraticCurveTo(x0+sway*0.7,(topY+hemY)/2,x0,topY+sag*0.3);
-    ctx.clip();
-    ctx.strokeStyle="rgba(240,246,255,.20)";ctx.lineWidth=1.3;
-    const step=pw/2.6;
-    for(let gy=topY+step*0.4;gy<hemY;gy+=step){
-      for(let gx=x0-step;gx<x1+step;gx+=step){
-        const ox=gx+sway*((gy-topY)/Math.max(1,hemY-topY));
-        for(let a=0;a<3;a++){
-          const ang=a*Math.PI/3;
-          ctx.beginPath();
-          ctx.moveTo(ox-Math.cos(ang)*step*0.42,gy-Math.sin(ang)*step*0.42);
-          ctx.lineTo(ox+Math.cos(ang)*step*0.42,gy+Math.sin(ang)*step*0.42);
-          ctx.stroke();
-        }
-      }
+    ctx.fillStyle=grad;path();ctx.fill();
+    ctx.save();path();ctx.clip();
+    /* 上部の濃い帯と裾の帯（提案イラストの色分け） */
+    ctx.fillStyle="rgba(16,38,72,.55)";
+    ctx.fillRect(px(u0,0)-4,topY,(px(u1,0)-px(u0,0))+8,clothH*0.13);
+    ctx.fillStyle="rgba(16,38,72,.35)";
+    ctx.fillRect(px(u0,1)-4,hemY-clothH*0.06,(px(u1,1)-px(u0,1))+8,clothH*0.06+6);
+    /* ドレープの縦の明暗（切れ目と同じく下ほど内側へ寄る） */
+    ctx.strokeStyle="rgba(120,165,215,.20)";ctx.lineWidth=3;
+    for(let k=1;k<6;k++){
+      const u=u0+(u1-u0)*k/6;
+      ctx.beginPath();ctx.moveTo(px(u,0.13),ny(0.13));
+      ctx.quadraticCurveTo(px(u,0.55),ny(0.55),px(u,1),hemY);ctx.stroke();
     }
     /* 布の端の縫い目 */
     ctx.strokeStyle="rgba(240,246,255,.35)";ctx.lineWidth=1.6;
     ctx.setLineDash([5,4]);
-    ctx.beginPath();ctx.moveTo(x0+4,topY+6);ctx.quadraticCurveTo(x0+4+sway*0.7,(topY+hemY)/2,x0+4+sway,hemY-3);ctx.stroke();
-    ctx.beginPath();ctx.moveTo(x1-4,topY+6);ctx.quadraticCurveTo(x1-4+sway*0.7,(topY+hemY)/2,x1-4+sway,hemY-3);ctx.stroke();
+    [u0+g+0.02,u1-g-0.02].forEach(u=>{
+      ctx.beginPath();ctx.moveTo(px(u,0)+ (u<u1-0.1?3:-3),topY+6);
+      ctx.quadraticCurveTo(px(u,0.55),ny(0.55),px(u,1),hemY-3);ctx.stroke();
+    });
     ctx.setLineDash([]);
     ctx.restore();
-    /* 竿を通す乳（ち）の輪 */
-    ctx.strokeStyle="#d8c9a3";ctx.lineWidth=3;
-    [0.22,0.78].forEach(u=>{
-      const gx=x0+pw*u;
-      ctx.beginPath();ctx.arc(gx,topY-4,5.5,0,Math.PI*2);ctx.stroke();
-    });
   }
+  /* 切れ目: 下端で開き、上へ行くほど閉じる三角の隙間 */
+  ctx.fillStyle="rgba(120,135,70,.9)";
+  [-1/3,1/3].forEach(u=>{
+    ctx.beginPath();
+    ctx.moveTo(nx(u,1)-5,botY+2);ctx.lineTo(nx(u,1)+5,botY+2);
+    ctx.lineTo(nx(u,0.45),ny(0.45));ctx.closePath();ctx.fill();
+  });
+  /* 梅家紋（五つ梅鉢）を真ん中の枚に白抜き。揺れに合わせて少し動く */
+  const swayC=Math.sin(t*1.7+1.9)*2.2
+    +Math.sin((1-swing)*14+1)*16*swing*Math.exp(-Math.pow(hitX*1.6,2));
+  const kx=W/2+swayC*0.58,ky=ny(0.58),R=clothH*0.25,pr=R*0.58;
+  ctx.fillStyle="rgba(255,252,245,.96)";
+  for(let i=0;i<5;i++){
+    const a=-Math.PI/2+i*2*Math.PI/5;
+    ctx.beginPath();
+    ctx.arc(kx+R*Math.cos(a),ky+R*Math.sin(a),pr,0,Math.PI*2);ctx.fill();
+  }
+  ctx.beginPath();ctx.arc(kx,ky,R*0.36,0,Math.PI*2);ctx.fill();
+  /* 木の竿: 布の上端に密着（隙間なし）、両端はコート外側まで */
+  ctx.strokeStyle="#deb887";ctx.lineWidth=9;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(W/2-topHalf-24,topY-2);ctx.lineTo(W/2+topHalf+24,topY-2);ctx.stroke();
+  ctx.strokeStyle="rgba(255,240,205,.65)";ctx.lineWidth=3;
+  ctx.beginPath();ctx.moveTo(W/2-topHalf-24,topY-5);ctx.lineTo(W/2+topHalf+24,topY-5);ctx.stroke();
+  /* 布ループ4つで竿に固定 */
+  [-0.93,-1/3,1/3,0.93].forEach(u=>{
+    const lx=nx(u,0);
+    ctx.fillStyle="#5a82aa";
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(lx-9,topY-13,18,clothH*0.16+13,4);
+    else ctx.rect(lx-9,topY-13,18,clothH*0.16+13);
+    ctx.fill();
+    ctx.strokeStyle="rgba(40,70,105,.7)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(lx-9,topY+5);ctx.lineTo(lx+9,topY+5);ctx.stroke();
+  });
 }
 function safeS(){return W/420+0.35;}
 /* 相手はテニスラケットだけ（足は描かない）。構えはラケットを下に下げる */

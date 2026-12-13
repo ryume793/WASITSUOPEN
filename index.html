@@ -22,6 +22,9 @@ canvas#game{position:absolute;inset:0;width:100%;height:100%;display:block}
 #hudCenter{display:flex;flex-direction:column;align-items:center;gap:5px}
 #rallyBox{display:none}
 #scoreSub{display:none}
+/* マッチポイント: 木札の得点版の横に判子風の「勝負どころ」 */
+#matchPointTag{display:none;background:linear-gradient(180deg,#a93226,#7b241c);color:#fff3d6;border:2px solid #d9b36c;border-radius:6px;padding:3px 9px 5px;font-family:"Yuji Syuku","Hiragino Mincho ProN","Yu Mincho",serif;font-size:16px;letter-spacing:3px;text-indent:3px;transform:rotate(-2deg);box-shadow:0 4px 12px rgba(0,0,0,.45);white-space:nowrap}
+#matchPointTag.on{display:block}
 #soundBtn{position:absolute;top:calc(env(safe-area-inset-top) + 62px);right:12px;z-index:30;width:42px;height:42px;border-radius:50%;border:2px solid #d9b36c;background:rgba(43,29,18,.8);color:#fff;font-size:19px;cursor:pointer}
 #msg{display:none;position:absolute;left:50%;top:38%;transform:translate(-50%,-50%) scale(.9);z-index:6;background:rgba(255,248,231,.95);color:#5a3418;border:3px solid #b5793a;border-radius:18px;padding:10px 22px;font-size:24px;font-weight:900;text-align:center;opacity:0;transition:all .18s;pointer-events:none;white-space:nowrap;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 #msg.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -94,7 +97,7 @@ button:disabled{opacity:.45;cursor:default}
 <button id="soundBtn" title="音 ON/OFF">🔊</button>
 <div class="hud" id="hud" style="display:none">
   <div class="scorePill"><span class="playerName" id="scoreLeftLabel">あなた</span><span class="pts" id="scoreLeftPts">零</span></div>
-  <div id="hudCenter"><div id="rallyBox">ラリー 0</div><div id="scoreSub">7点先取</div></div>
+  <div id="hudCenter"><div id="matchPointTag">勝負どころ</div><div id="rallyBox">ラリー 0</div><div id="scoreSub">7点先取</div></div>
   <div class="scorePill"><span class="playerName" id="scoreRightLabel">あいて</span><span class="pts" id="scoreRightPts">零</span></div>
 </div>
 <div id="ver" style="position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 30px);color:rgba(255,248,231,.55);font-size:10px;z-index:5;pointer-events:none">v8</div>
@@ -184,8 +187,10 @@ button:disabled{opacity:.45;cursor:default}
   打ち返せるのは<b>バウンドしてから</b>です。バウンド前のフリックは構えとして無視されるので（失点にはなりません）、慌てずバウンドを待ってライジングで打ちましょう。
   <h3>和室ならではのミス</h3>
   ・離す位置が低すぎる／低い打点で速く打ちすぎる → 暖簾に引っかかる<br>
+  ・フリックが短く、自分のコート内で離す → その地点にポトッと落ちて「手前」<br>
   ・離す位置が高すぎる／低い打点で力みすぎる → アウト（畳の少し外に落ちます）<br>
-  ・横の枠を超える → アウト（枠に乗ればイン）<br>
+  ・横の枠を超える位置で離す → そのまま枠外へ飛んでアウト（枠に乗ればイン）<br>
+  ポイントが決まった瞬間だけ、「アウト」「ネット」「手前」の文字が判子のように出ます。マッチポイントでは得点版の横に「勝負どころ」、決まれば中央に「勝負あり」。<br>
   ショットの種類は打球音と軌道の色で分かります（速い球＝赤、横回転＝紫、アンダースピン＝青）。相手も同じミスをします。
   <h3>モード</h3>
   ・<b>CPU対戦</b>：7点先取（6-6からは2点差）。サーブは交互です<br>
@@ -282,6 +287,29 @@ function releaseDepth(releaseY){
   const tz=RELEASE.netZ+t*(RELEASE.outZ-RELEASE.netZ);
   return {fault:releaseY>RELEASE.netY?"net":(releaseY<RELEASE.outY?"out":null),
           depth:Math.max(0,Math.min(1,t)),tz};
+}
+/* 指を離した画面位置→コート床面の座標（projの逆投影）。
+   床の画面y=0.80-0.65z、画面x=0.5+x*0.42*(1.12-0.62z)。
+   相手コートより横で離せば横アウト、自分のコート内（z<0.5）で
+   離せばその地点へ落ちる手前バウンド、という見た目通りの判定用 */
+function releaseCourtX(releaseX,z){
+  const s=1.12-0.62*Math.max(-0.2,Math.min(1.2,z==null?0.85:z));
+  return ((releaseX==null?0.5:releaseX)-0.5)/(0.42*s);
+}
+function releaseCourtZ(releaseY){ return (0.80-(releaseY==null?0.3:releaseY))/0.65; }
+/* マッチポイントか（7点先取・6-6からは2点差）。
+   次の1点で勝てる側を返す。6-6やリードなしは該当しない */
+function matchPointSide(score){
+  if(!score)return null;
+  if(score.player>=6&&score.player>score.cpu)return "player";
+  if(score.cpu>=6&&score.cpu>score.player)return "cpu";
+  return null;
+}
+/* ポイント決定時の判子文字。short=手前バウンド */
+function pointCallText(fault,short){
+  if(fault==="out")return "アウト";
+  if(fault==="net")return short?"手前":"ネット";
+  return null;
 }
 /* 旧API互換（スワイプ時間判定は廃止。深さは離す位置で決まる） */
 const SWIPE={netMs:70,outMs:380};
@@ -480,6 +508,19 @@ function judgeShot(dx,baseX,under,opts){
     return {fault:null,reason:null,tx,tz,peak:0.72+uDepth*0.18,dur:1.16-speed*0.15,
             depth:uDepth,speed,underSpin:true,risk:0};
   }
+  /* フリックが短く自分のコート内（暖簾より手前、z<0.5）で離したら、
+     暖簾まで届かず、離した地点へポトッと落ちる手前バウンド。
+     faultは従来通り"net"で送り、shortフラグで区別するので、
+     旧版相手でも同期形式は崩れない（旧版では通常のネット表示） */
+  const releaseZ=releaseCourtZ(opts.releaseY);
+  if(opts.releaseY!=null&&releaseZ<0.5){
+    const shortTz=Math.max(-0.08,Math.min(0.49,releaseZ));
+    const shortTx=Math.max(-OUT_MAX_X,Math.min(OUT_MAX_X,
+      releaseCourtX(opts.releaseX,shortTz)));
+    return {fault:"net",short:true,reason:"手前バウンド",tx:shortTx,tz:shortTz,
+            peak:0.30,dur:0.46,speed:speed*0.5,sideSpin:opts.sideSpin||0,
+            underSpin:false,risk:0,depth:0};
+  }
   /* スピードボールのリスク: 低い打点で速く打つと軌道が乱れる */
   const risk=speedRisk(speed,contactY);
   if(!fault&&risk>0.12){
@@ -497,6 +538,14 @@ function judgeShot(dx,baseX,under,opts){
     const netProb=shallowNetProb(tz,sideSpin);
     const netRoll=opts.netRoll==null?roll:opts.netRoll;
     if(netRoll<netProb){fault="net";reason="浅く狙いすぎてネット";}
+  }
+  /* 相手コートより横で指を離したら、離した位置そのものへ飛んで
+     横アウトになる（以前は離す位置の左右の効きが弱く、横へ
+     持っていってもアウトにならなかった）。枠の内側では従来の
+     コース計算のまま、枠に乗る位置ではその位置へ正確に落とす */
+  if(opts.releaseX!=null){
+    const aimTx=releaseCourtX(opts.releaseX,tz);
+    if(Math.abs(aimTx)>SIDE_LINE)tx=aimTx;
   }
   /* オンザライン（畳の枠に乗る球）はイン。枠を超えたらアウト */
   if(fault==="out"&&tz<=1.0+LINE_MARGIN&&Math.abs(tx)<=SIDE_LINE+LINE_MARGIN)fault=null;
@@ -619,7 +668,7 @@ function localScore(cs,role){
 function canonSide(local,role){ return local==="player"?role:(role==="host"?"guest":"host"); }
 function localSide(canon,role){ return canon===role?"player":"cpu"; }
 if(typeof module!=="undefined"&&module.exports){
-  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,apexHeight,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,ROOM_IDLE_MS,ROOM_CONFLICT_GRACE_MS,ROOM_RECONNECT_GRACE_MS,parseInviteParams,buildInviteUrl,isRoomExpired,roomRemainingMs,sameRoleConflicts,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
+  module.exports={LEVELS,SIDE_LINE,LINE_MARGIN,OUT_MAX_X,OUT_MAX_Z,SWIPE,RELEASE,canVolley,sideCurveAmp,flightCurveX,sideBounceVx,bounceVz,bounceVx,flickCourse,swipeDepth,releaseDepth,releaseCourtX,releaseCourtZ,matchPointSide,pointCallText,speedFromVelocity,speedRisk,spinFromPath,detectUnderspin,underspinTarget,spinFactor,shallowNetProb,warpProgress,trajectoryWarpK,warpDerivative,flightY,apexHeight,incomingVelocity,bounceVelocity,judgeShot,judgeRising,judgeTiming,addPoint,cpuCanReach,cpuFaultRate,ONLINE_DUR,ONLINE_BOUNCE_VZ,ONLINE_BOUNCE_TIME,cleanPlayerName,escapeHtml,roomCode,ROOM_IDLE_MS,ROOM_CONFLICT_GRACE_MS,ROOM_RECONNECT_GRACE_MS,parseInviteParams,buildInviteUrl,isRoomExpired,roomRemainingMs,sameRoleConflicts,mirrorXZ,convertShot,canonScore,localScore,canonSide,localSide};
 }
 </script>
 <script>
@@ -774,14 +823,14 @@ let NET=null;   /* オンライン対戦の接続状態 */
 const SB_URL='https://dyclzavipuynrpaqaxje.supabase.co';
 const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR5Y2x6YXZpcHV5bnJwYXFheGplIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzODk2NzIsImV4cCI6MjExMTk2NTY3Mn0.GwrsPCGrNlZVSmiT2WVqwu2qpRjnQ5J7ogKU0xf4stQ';
 const NET_Y=0.42;
-function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,vx:0,vz:0,vy:0,grav:5.4,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
+function newBall(){return {mode:"idle",x:0,z:0.92,y:0.4,from:null,to:null,t:0,dur:1,peak:0.7,hitter:null,fault:null,short:false,vx:0,vz:0,vy:0,grav:5.4,cpuTried:false,spin:0,sideSpin:0,underSpin:false,rotX:0,rotY:0,trail:[],hitFromX:0,bouncedAt:-9};}
 function startGame(mode,level){
   G={mode,level,phase:"play",score:{player:0,cpu:0},rally:0,bestRally:0,
      server:mode==="online"?(NET&&NET.role==="host"?"player":"cpu"):"player",
      ball:newBall(),cpuX:0,cpuZ:1.03,cpuPrevX:0,cpuStep:0,cpuSwing:0,cpuFace:"normal",
      racketX:0.5,racketY:0.82,racketSwing:0,particles:[],cheerAt:0,
      pointTimer:0,serveWait:0,time:0,shake:0,norenSwing:0,norenHitX:0,
-     oppTargetX:0,awaitPoint:false,claimWait:0};
+     oppTargetX:0,awaitPoint:false,claimWait:0,pointCall:null};
   hideOnlineBanner();
   pointer.down=false;pointer.spent=false;pointer.path=[];lastFlickAt=-1000;
   $("titleScreen").classList.remove("on");
@@ -823,7 +872,8 @@ const HINTS=[
   "💡 浅く狙うなら回転を。まっすぐな球は手前でネットしやすい",
   "💡 横回転は遅いけど曲がる。アンダーは一番浅く狙える",
   "💡 速く払うほど速い球。ただし低い打点ではミスが増える",
-  "💡 畳の枠に乗るオンザラインはイン",
+  "💡 畳の枠に乗るオンザラインはイン。横へ離しすぎるとアウト",
+  "💡 フリックが短いと手前にポトッと落ちる。しっかり払おう",
   "💡 バウンド前のフリックは構え。慌てずバウンドを待とう",
   "💡 左右に振ると相手が届きにくくなる",
   "💡 相手を深く追い込んだら、次は浅く落とすチャンス"
@@ -847,7 +897,10 @@ function updateHUD(){
     setScoreLabel("scoreLeftLabel",names.mine);$("scoreLeftPts").textContent=kanjiNum(G.score.player);
     setScoreLabel("scoreRightLabel",names.opponent);$("scoreRightPts").textContent=kanjiNum(G.score.cpu);
     $("scoreSub").textContent="7点先取"+(G.server==="player"?"・"+names.mine+"のサーブ":(G.mode==="online"?"・"+names.opponent+"のサーブ":"・CPUのサーブ"));
+    /* マッチポイントの間だけ、木札の横に「勝負どころ」 */
+    $("matchPointTag").classList.toggle("on",G.phase==="play"&&!!matchPointSide(G.score));
   }else{
+    $("matchPointTag").classList.remove("on");
     const best=+(store.get("wasitsuBest")||0);
     setScoreLabel("scoreLeftLabel","らりー");$("scoreLeftPts").textContent=kanjiNum(G.rally);
     setScoreLabel("scoreRightLabel","最高");$("scoreRightPts").textContent=kanjiNum(Math.max(best,G.rally));
@@ -866,7 +919,44 @@ function showTiming(label){return;
   t.style.color=label==="PERFECT!"?"#ffd54f":(label==="GOOD"?"#a5d6a7":"#ef9a9a");
   clearTimeout(timingTimer);timingTimer=setTimeout(()=>t.classList.remove("on"),750);
 }
+/* ポイント決定シーンの判子文字。決まった瞬間だけ一瞬大きく出て、
+   薄く消える（プレイ中は文字なしのまま）。x/zはコート座標、
+   big=trueは画面中央（勝負あり）。delayで前の文字の後に出せる */
+function showPointCall(text,x,z,big,delay){
+  if(!G||!text)return;
+  G.pointCall={text,x:x||0,z:z==null?0.5:z,big:!!big,
+               at:G.time+(delay||0),dur:big?1.6:1.15};
+}
+function drawPointCall(){
+  if(!G||!G.pointCall)return;
+  const pc=G.pointCall,age=G.time-pc.at;
+  if(age<0)return;
+  if(age>pc.dur){G.pointCall=null;return;}
+  const stamp=Math.min(1,age/0.13);                    /* 判子を押す動き */
+  const scale=1.65-0.65*(1-Math.pow(1-stamp,3));
+  const alpha=age>pc.dur-0.38?Math.max(0,(pc.dur-age)/0.38):1;
+  const pos=pc.big?{x:W/2,y:H*0.42}:proj(pc.x,pc.z,0.16);
+  const fontPx=(pc.big?64:46)*(W/420+0.35)*scale;
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.translate(clamp(pos.x,70,W-70),pos.y);
+  ctx.rotate(-0.07);
+  ctx.font=fontPx+"px \"Yuji Syuku\",\"Hiragino Mincho ProN\",\"Yu Mincho\",serif";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  const tw=ctx.measureText(pc.text).width;
+  /* 朱色の判子の地 */
+  ctx.fillStyle="rgba(169,50,38,.88)";
+  const bw=tw+fontPx*0.55,bh=fontPx*1.28,r=fontPx*0.16;
+  ctx.beginPath();
+  if(ctx.roundRect)ctx.roundRect(-bw/2,-bh/2,bw,bh,r);else ctx.rect(-bw/2,-bh/2,bw,bh);
+  ctx.fill();
+  ctx.strokeStyle="rgba(255,243,214,.85)";ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle="#fff3d6";
+  ctx.fillText(pc.text,0,fontPx*0.04);
+  ctx.restore();
+}
 function beginPoint(){
+  G.pointCall=null;
   G.rally=0;G.cheerAt=0;G.cpuX=0;G.cpuZ=1.03;G.cpuPrevX=0;G.cpuFace="normal";
   if(NET)NET.pendingShot=null;
   G.ball=newBall();
@@ -896,7 +986,7 @@ function rallyCheer(){
 function launchShot(hitter,shot,fromX,fromZ,fromY){
   const b=G.ball;
   if(G.mode==="online"&&hitter==="player"&&!shot._durScaled)shot.dur*=ONLINE_DUR;  /* 余裕ある速度 */
-  b.hitter=hitter;b.fault=shot.fault;b.cpuTried=false;b.t=0;b.mode="fly";b.spin=rand(-6,6);
+  b.hitter=hitter;b.fault=shot.fault;b.short=!!shot.short;b.cpuTried=false;b.t=0;b.mode="fly";b.spin=rand(-6,6);
   shot.sideSpin=Math.max(-1,Math.min(1,shot.sideSpin||0));b.sideSpin=shot.sideSpin;b.underSpin=!!shot.underSpin;b.trail=[];b.speed=shot.speed||0.35;b.faultReason=shot.reason||null;
   /* 軌道の色でショットが分かる: 速い球=赤、横回転=紫、アンダースピン=青、通常=白 */
   b.trailRGB=b.underSpin?"41,182,246":Math.abs(b.sideSpin)>=0.35?"186,104,200"
@@ -905,10 +995,13 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   b.hitFromX=fromX;b.bouncedAt=-9;
   const dir=hitter==="player"?1:-1;
   let toX=shot.tx,toZ=shot.tz;
-  if(shot.fault==="net"){toZ=hitter==="player"?0.455:0.545;toX=shot.tx*0.8;}  /* 暖簾に当たって自分の側で落ちる */
+  if(shot.fault==="net"&&!shot.short){toZ=hitter==="player"?0.455:0.545;toX=shot.tx*0.8;}  /* 暖簾に当たって自分の側で落ちる */
+  /* 手前バウンド（short）は離した地点そのものへ落ちる（toX/toZは判定通り） */
   if(shot.fault==="out"){
-    /* アウトの落下は畳の少し外まで。旧版から来た大きな値もここで抑える */
-    if(Math.abs(shot.tx)>SIDE_LINE+LINE_MARGIN){toX=clamp(shot.tx,-OUT_MAX_X,OUT_MAX_X);toZ=clamp(shot.tz,0.55,0.98);}
+    /* アウトの落下は畳の少し外まで。旧版から来た大きな値もここで抑える。
+       横アウトは深さをそのまま保ち、指を離した位置の真横の枠外へ
+       正確に飛ばす（以前は深さが0.55〜0.98へ寄せられていた） */
+    if(Math.abs(shot.tx)>SIDE_LINE+LINE_MARGIN){toX=clamp(shot.tx,-OUT_MAX_X,OUT_MAX_X);toZ=clamp(shot.tz,-0.16,OUT_MAX_Z);}
     else toZ=hitter==="player"?OUT_MAX_Z:1-OUT_MAX_Z;   // 奥の枠の少し外に落ちる
   }
   b.from={x:fromX,z:fromZ,y:fromY};b.to={x:toX,z:toZ,y:0};
@@ -922,7 +1015,9 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
      ネットフォルト球は暖簾に当たる瞬間まで上昇し、その後dropで落ちる */
   const netFrac=(toZ!==fromZ)?(0.5-fromZ)/(toZ-fromZ):0.5;
   b.warpK=0;
-  if(shot.fault==="net"){
+  if(shot.fault==="net"&&shot.short){
+    b.apexT=0.42;   /* 低い弧で上がって、そのまま手前にポトッと落ちる */
+  }else if(shot.fault==="net"){
     b.apexT=1;
   }else if(netFrac>0&&netFrac<1){
     if(netFrac>0.72)b.warpK=trajectoryWarpK(netFrac,0.72);
@@ -937,7 +1032,7 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   b.netT=b.apexT;
   /* 浅い通常ショットは相対的に低い弾道、横回転・アンダーは弧を描く。
      基本軌道は従来より高く、オンラインはさらに少し高くする */
-  b.apexY=shot.fault==="net"?0.36
+  b.apexY=shot.fault==="net"?(shot.short?0.24:0.36)
     :apexHeight(shot.peak,b.underSpin,shot.depth,b.sideSpin,shot.tz,G.mode==="online");
   b.x=fromX;b.z=fromZ;b.y=fromY;
   if(hitter==="cpu")G.cpuSwing=1;else G.racketSwing=1;
@@ -945,7 +1040,7 @@ function launchShot(hitter,shot,fromX,fromZ,fromY){
   if(G.mode==="online"&&hitter==="player"&&NET){
     const c=convertShot(shot,{x:fromX,z:fromZ,y:fromY},NET.role);
     netSend("shot",{seq:++NET.seq,pointId:NET.pointId,
-      shot:{fault:shot.fault,reason:shot.reason||null,tx:c.shot.tx,tz:c.shot.tz,
+      shot:{fault:shot.fault,short:!!shot.short,reason:shot.reason||null,tx:c.shot.tx,tz:c.shot.tz,
             peak:shot.peak,dur:shot.dur,speed:shot.speed||0.35,
             sideSpin:c.shot.sideSpin||0,underSpin:!!shot.underSpin},
       from:c.from,changeDir:NET.role==="guest"?-b.changeDir:b.changeDir,spin:b.spin});
@@ -1068,6 +1163,9 @@ function endPoint(winner,reason){
   }
   if(r.over){
     G.phase="over";fanfare(r.winner==="player");seCheer(1);
+    $("matchPointTag").classList.remove("on");
+    /* 勝負ありは中央に大きく。フォルト文字が出ている時はその後に */
+    showPointCall("勝負あり",0,0.5,true,G.pointCall?0.85:0);
     $("resultTitle").textContent=r.winner==="player"?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=r.winner==="player"?"🎉🎾🏆🎾🎉":"🍵";
     $("resultText").textContent=G.mode==="online"?onlineResultText(r.winner==="player")
@@ -1083,6 +1181,14 @@ function endPoint(winner,reason){
 function faultPoint(hitter,fault){
   const msgs=FAULT_MSG[fault];
   const sub=G.ball.faultReason||msgs[1];
+  /* 決まった瞬間に判子文字: アウトは落ちた枠外、手前は自分のコート、
+     ネットは暖簾の手前。CPU・オンライン相手のミスでも同じ */
+  const call=pointCallText(fault,G.ball.short);
+  if(call){
+    if(fault==="out")showPointCall(call,G.ball.to?G.ball.to.x:G.ball.x,G.ball.to?G.ball.to.z:G.ball.z);
+    else if(G.ball.short)showPointCall(call,G.ball.to?G.ball.to.x:G.ball.x,G.ball.to?G.ball.to.z:G.ball.z);
+    else showPointCall(call,G.ball.x,0.44);
+  }
   showMsg(msgs[0]+"<small>"+sub+"</small>",1400);
   if(fault==="net")seNet();else seOut();
   endPoint(hitter==="player"?"cpu":"player",G.ball.faultReason||msgs[0]);
@@ -1232,10 +1338,11 @@ function update(dt){
         /* ネット球は暖簾に当たって入射速度なりに跳ね返り落ちる。
            アウト球はそのまま着地して転がる */
         b.mode="drop";
-        if(b.fault==="net"){
+        if(b.fault==="net"&&!b.short){
           b.vx=bv.vIn.vx*0.25;b.vz=-bv.vIn.vz*0.30;b.vy=0;
           G.norenSwing=1;G.norenHitX=b.x;
         }else{b.vx=bv.vx;b.vz=bv.vz;b.vy=bv.vy;b.y=0;}
+        /* 手前バウンドは暖簾に当たらず、その場で小さく跳ねて転がる */
         stepBallBounce(excess);
         faultPoint(b.hitter,b.fault);return;
       }
@@ -1907,6 +2014,7 @@ function draw(){
     ctx.globalAlpha=1;
     const b=G.ball;
     if(!ballBehind)drawBall();
+    drawPointCall();   /* ポイント決定の判子文字は最前面 */
     /* 自分のラケットは描かない（視点は自分の目線） */
   }
   ctx.restore();
@@ -2368,6 +2476,8 @@ function applyPointMsg(m){
   if(m.over){
     const win=m.winner==="guest";
     G.phase="over";fanfare(win);seCheer(win?1:0.4);
+    $("matchPointTag").classList.remove("on");
+    showPointCall("勝負あり",0,0.5,true,G.pointCall?0.85:0);
     $("resultTitle").textContent=win?"🏆 優勝！":"😢 負け…";
     $("confetti").textContent=win?"🎉🎾🏆🎾🎉":"🍵";
     $("resultText").textContent=onlineResultText(win);
